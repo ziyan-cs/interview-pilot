@@ -1,6 +1,6 @@
 {
   "description": "仅含合成测试回答、真实模型返回的面试消息与报告；报告为补充评分标准后的重试结果。所有内容待人工审核。",
-  "model": "DeepSeek（配置模型；见 .env，未保存凭据）",
+  "model": "deepseek-flash",
   "sessions": [
     {
       "role": "cpp",
