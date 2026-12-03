@@ -1,6 +1,6 @@
 # 002 开发记录：文字面试后端
 
-对应需求：[002-prompt.md](002-prompt.md)；完整回复：[002-response.md](002-response.md)。本记录按会话编号归档，[002-backend-text-mvp.md](002-backend-text-mvp.md) 是同一阶段的原始开发记录，原名 `001-backend-text-mvp.md`，内容保持不变。
+对应需求：[002-prompt.md](002-prompt.md)；完整回复：[002-response.md](002-response.md)。本记录按会话编号归档，[002-z-02-backend-text-mvp.md](002-z-02-backend-text-mvp.md) 是同一阶段的原始开发记录，原名 `001-backend-text-mvp.md`，内容保持不变。
 
 ## 目标与实现
 
@@ -18,4 +18,4 @@
 
 ## 与下一阶段的衔接
 
-002 提供面试会话、题库、报告和历史的基础。003 在此基础上加入知识检索、题库同步和成长数据，并在用户授权后做少量真实调用；后续变化见 [003-development.md](003-development.md)。运行与验收以当前 [README](../README.md) 为准，避免把阶段性限制误认为当前状态。
+002 提供面试会话、题库、报告和历史的基础。003 在此基础上加入知识检索、题库同步和成长数据，并在用户授权后做少量真实调用；后续变化见 [003 开发记录](003-z-01-development.md)。运行与验收以当前 [README](../README.md) 为准，避免把阶段性限制误认为当前状态。
