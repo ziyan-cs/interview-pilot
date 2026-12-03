@@ -22,6 +22,7 @@ class Question(Base):
     evaluation: Mapped[str] = mapped_column(Text)
     reference: Mapped[str] = mapped_column(Text)
     review_status: Mapped[str]
+    active: Mapped[bool] = mapped_column(default=True)
 class Interview(Base):
     __tablename__ = 'interviews'
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -43,6 +44,7 @@ class Message(Base):
     text: Mapped[str] = mapped_column(Text)
     request_id: Mapped[str | None] = mapped_column(nullable=True)
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    knowledge: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 class Report(Base):
     __tablename__ = 'reports'

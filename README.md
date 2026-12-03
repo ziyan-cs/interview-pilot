@@ -1,48 +1,76 @@
 # Interview Pilot
 
-面向 IT 专业学生的中文模拟面试与学习辅助工具。本轮实现本地单用户文字面试：C++ 后端、Web 前端岗位，四类主问题、动态追问、基于回答证据的结构化报告和历史记录。题目均待人工审核。语音、知识检索、成长曲线和前端尚未实现。
+面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、基于证据的评估报告、面试历史、成长数据及本地知识检索。语音、情感分析和前端界面尚未实现。
 
-## 代码导览
+## 环境与配置
 
-- `app/main.py`：接口、面试流程与报告生成；业务流程由后端控制。
-- `app/llm.py`：DeepSeek 请求、错误处理和模型输出校验；`app/prompts/` 保存面试和评估提示词。
-- `app/models.py`、`app/database.py`：数据实体和 SQLite 连接；`migrations/` 管理数据库迁移。
-- `data/`：岗位、题库与评分权重；`tests/`：不调用真实模型的自动化测试。
+需要 Python 3.12、可访问的 DeepSeek API，以及 uv 或 pip。启动前在项目根目录的 `.env` 中按以下格式填写；不要把密钥写入 `.env.example`、Git 或聊天：
 
-一次回答先保存到数据库，再调用模型并依据追问上限决定下一步；模型失败时可使用同一请求 ID 重试。结束面试后，报告根据学生消息生成，由后端按权重计算总分并检查证据 ID。
+```dotenv
+DEEPSEEK_API_KEY=你的密钥
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-flash
+```
 
-## 环境与启动
+模型名可按实际账户支持情况调整。提交回答和生成报告会把面试文本和相关知识摘要发送给 DeepSeek，可能产生费用；请仅在有相应权限时使用。`.env.secret-backup` 保存此前示例文件的原内容，已被 Git 忽略，应由使用者自行核查及处理，不要提交。
 
-需要 Python 3.12 和 uv。FastAPI、Uvicorn、SQLAlchemy、SQLite、Alembic、Pydantic、HTTPX、pytest 的具体版本见 `uv.lock`。
+### 方式一：uv
 
-1. 执行 `uv sync` 安装项目依赖。
-2. 手动检查并修正项目根目录 `.env`，格式如下；填写自己的实际密钥及 DeepSeek 支持的模型名，不要提交该文件：
+```bash
+uv sync
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
 
-   ```dotenv
-   DEEPSEEK_API_KEY=你的密钥
-   DEEPSEEK_BASE_URL=https://api.deepseek.com
-   DEEPSEEK_MODEL=你的模型名
-   ```
+测试：`uv run python -m pytest -q`。依赖锁定在 `uv.lock`。
 
-   当前原始 `.env` 不是标准赋值格式；之前放在 `.env.example` 的原始内容被保存在忽略的 `.env.secret-backup`，请自行核对其含义，勿把备份或密钥粘贴进会话。`.env.example` 只含空值模板。
-3. 执行 `uv run uvicorn app.main:app --host 127.0.0.1 --port 8000`。启动时自动执行 Alembic 迁移并导入本地初始题库，数据保存在被忽略的 `interview.db`。
-4. 打开 http://127.0.0.1:8000/docs 查看接口文档。健康检查为 `/api/v1/health`。
+### 方式二：标准 Python、venv 和 pip
 
-配置和服务本身不会自动调用 DeepSeek；提交回答或生成报告会调用外部模型，可能收费并会发送相关面试文本。请在获得费用及数据发送授权后操作。当前仓库没有真实 API 集成测试记录。
+在项目根目录创建虚拟环境并激活：
+
+```bash
+# Linux / macOS
+python3.12 -m venv .venv
+source .venv/bin/activate
+```
+
+```powershell
+# Windows PowerShell：需安装 Python 3.12
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+激活后运行：
+
+```bash
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+测试：`python -m pytest -q`。`requirements.txt` 从 `uv.lock` 导出并固定版本，依赖变化后使用 `uv export --frozen --format requirements-txt --no-hashes --all-groups --no-emit-project -o requirements.txt` 更新。已在 Linux 上验证两种安装方案及 pip 方案服务启动；Windows 命令尚未实测。
+
+首次启动自动执行 Alembic 迁移并导入 `data/`，SQLite 文件 `interview.db` 不进入 Git。每次启动会按 ID 更新岗位和题目；从文件中移除的题目停止用于新会话，但保留原数据库记录和历史外键。历史消息保留原提问文本；进行中的会话后续评估要点会读取更新后的题目，请谨慎修改正在使用的题目。
 
 ## `/docs` 人工验收
 
-以下流程会调用真实 DeepSeek，先配置并确认授权；不能在未配置模型时得到真实追问或报告。
+打开 http://127.0.0.1:8000/docs。依次调用：
 
-1. 调用 `GET /api/v1/roles`，选择 `cpp` 或 `web`。
-2. 调用 `POST /api/v1/interviews`，填写 `{"role_id":"cpp"}` 或 `{"role_id":"web"}`。记下返回的会话 `id` 和 `current_question_id`，阅读 `messages` 中的问题。
-3. 调用 `POST /api/v1/interviews/{iid}/answers`，在路径填写会话 ID，请求体填写 `{"request_id":"answer-1","question_id":"上一步的 current_question_id","text":"你的回答"}`。查看返回消息中的追问或下一道主问题。每次新回答使用新的 `request_id`；发生模型错误时，用相同 ID 和完全相同内容重试。
-4. 重复提交回答，或随时调用 `POST /api/v1/interviews/{iid}/finish` 主动结束并同步生成报告。四道主问题均结束时会话自动完成，调用 finish 生成报告。
-5. 通过 `GET /api/v1/interviews/{iid}/report` 查看报告；若生成失败，先查看错误，再调用 `POST /api/v1/interviews/{iid}/report/retry`。无任何回答时无法生成报告。
-6. 用 `GET /api/v1/interviews/{iid}` 恢复对话，用 `GET /api/v1/interviews` 查询历史；可用 `role_id` 筛选。
+1. `GET /api/v1/roles` 获取岗位，选择 `cpp` 或 `web`。
+2. `POST /api/v1/interviews`，输入 `{"role_id":"cpp"}`；记下返回的 `id`、`current_question_id`，阅读 `messages` 中的题目和知识证据。
+3. `POST /api/v1/interviews/{iid}/answers`，路径填会话 ID，请求体填写 `{"request_id":"answer-1","question_id":"当前题目 ID","text":"你的回答"}`。查看追问或下一题。每次新回答使用新的 `request_id`；模型错误后使用相同 ID 和完全相同内容重试。
+4. 可继续回答，或调用 `POST /api/v1/interviews/{iid}/finish` 提前结束并同步生成报告。四题完成时会话自动结束，仍需调用 finish 生成报告；没有学生回答时不能生成报告。
+5. `GET /api/v1/interviews/{iid}/report` 查看报告；失败时可调用 `POST /api/v1/interviews/{iid}/report/retry`。`GET /api/v1/interviews/{iid}` 恢复会话，`GET /api/v1/interviews?role_id=cpp` 查看历史，`GET /api/v1/growth?role_id=cpp` 查看按标准版本标注的成长分数。
+6. `GET /api/v1/knowledge/search?role_id=cpp&q=vector%20迭代器` 可查看检索片段、来源及得分。无匹配时返回空列表。
 
-## 测试和限制
+健康检查：`GET /api/v1/health`。错误以 `error.code` 和 `error.message` 返回。面试题来自题库；本地检索辅助候选题选择及追问，消息记录使用的知识片段。报告保留检索证据及对应学习资料列表；资料是候选学习资源，不代表逐项建议已经人工验证。
 
-运行 `uv run python -m pytest -q`。测试使用临时 SQLite 数据库与模拟模型响应，不调用付费服务。本环境中受限沙箱的本地测试客户端会阻塞，沙箱外运行通过。初始题库只在首次插入时加载，编辑已有题目后需要另行设计同步或迁移，不能假定文件修改会覆盖已有数据。
+## 知识库与代码
 
-目前为**单进程、单用户、本机**设计：请勿使用多 worker 或公开到网络；未实现身份认证、数据清理、可靠后台队列或跨进程故障恢复。一次模型请求可能等待网络超时及有限重试。自动完成的会话在调用 finish 前报告处于 pending。模型评分只是学习参考，不能保证正确；代码只验证证据 ID 存在，不能保证引用内容足以支撑结论。所有本地题目待人工审核，个人 Obsidian 笔记本轮未读取内容、复制或上传。
+`data/knowledge.json` 保存独立的岗位技术摘要。`obsidian_summary` 项是来自 `obsidian_coding` 笔记的整理摘要，`source` 为相对于笔记根目录的路径；`supplement` 项是来自官方文档的补充摘要和链接。不会读取或修改原始笔记来运行服务。项目只提交相关摘要，不提交笔记原件。中文二元片段与英文词的本地匹配适合当前小语料，不能保证语义召回，检索得分也不是事实正确性或置信度。
+
+`app/main.py` 包含接口和会话流程；`app/knowledge.py` 做检索；`app/llm.py` 封装 DeepSeek；`app/models.py`、`app/database.py` 和 `migrations/` 管理数据；`data/questions.json` 和 `data/rubrics.json` 维护题目及评分标准；`tests/` 使用可控模型响应测试。
+
+## 限制与后续
+
+本版仅面向本机单用户、单进程，未实现认证、可靠任务队列或多进程故障恢复。题库和知识摘要需要人工审核；报告只校验证据 ID，不能证明结论正确；评分版本不同时不应直接比较成长曲线。真实模型已用合成回答进行少量验证，但不代表所有问题、模型输出和网络环境均可靠。
+
+语音接入建议先独立验证中文转写准确率、延迟、CPU/内存、许可和隐私边界，再接入转写后的文字面试流程；只有在音频和可验证指标可用时才评估语速或清晰度，情绪和自信度不应作为确定事实。尚未选择或验证具体识别、情感模型，也未实现相关接口。

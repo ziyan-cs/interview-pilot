@@ -174,5 +174,49 @@
     "evaluation": "允许多种合理策略，关注优先级和沟通。",
     "reference": "允许多种合理策略，关注优先级和沟通。",
     "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-09",
+    "role_id": "cpp",
+    "category": "scenario",
+    "content": "Linux 网络服务的尾延迟突然升高，你如何定位瓶颈并验证改进？",
+    "points": "Linux 性能；尾延迟",
+    "difficulty": "中等",
+    "evaluation": "区分负载变化、CPU、阻塞、排队与网络；先测量再逐项验证。",
+    "reference": "区分负载变化、CPU、阻塞、排队与网络；先测量再逐项验证。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-10",
+    "role_id": "cpp",
+    "category": "behavioral",
+    "content": "如果你发现自己提交的改动导致线上故障，你会如何沟通和处理？",
+    "points": "责任；沟通；复盘",
+    "difficulty": "中等",
+    "evaluation": "关注止损、及时告知、证据与复盘；不预设唯一回答。",
+    "reference": "关注止损、及时告知、证据与复盘；不预设唯一回答。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-09",
+    "role_id": "web",
+    "category": "technical",
+    "content": "使用 TypeScript 类型断言处理 API 返回值时，如何确保运行时数据可靠？",
+    "points": "TypeScript；运行时校验",
+    "difficulty": "基础",
+    "evaluation": "区分静态类型和运行时数据，在不可信边界做校验。",
+    "reference": "区分静态类型和运行时数据，在不可信边界做校验。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-10",
+    "role_id": "web",
+    "category": "scenario",
+    "content": "一个页面键盘无法操作且屏幕阅读器读不出表单标签，你会如何排查和改进？",
+    "points": "HTML；无障碍；语义化",
+    "difficulty": "中等",
+    "evaluation": "检查语义标签、关联 label、焦点顺序及键盘交互并进行验证。",
+    "reference": "检查语义标签、关联 label、焦点顺序及键盘交互并进行验证。",
+    "review_status": "待人工审核"
   }
 ]

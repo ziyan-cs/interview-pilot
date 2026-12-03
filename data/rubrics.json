@@ -1,1 +1,20 @@
-{"version":"1.0","weights":{"technical_correctness":0.3,"depth":0.2,"logic":0.2,"relevance":0.15,"expression":0.15}}
+{
+  "version": "2.0",
+  "weights": {
+    "technical_correctness": 0.3,
+    "depth": 0.2,
+    "logic": 0.2,
+    "relevance": 0.15,
+    "expression": 0.15
+  },
+  "roles": {
+    "cpp": "重点检查 C++ 资源所有权、异常安全、并发同步、网络和性能分析；行为题接受多种合理方案。",
+    "web": "重点检查浏览器、JavaScript、React 状态、运行时边界与性能分析；行为题接受多种合理方案。"
+  },
+  "score_anchors": {
+    "0-39": "关键概念明显错误或缺乏可评估内容；只对实际回答评分",
+    "40-69": "理解部分要点但有遗漏、错误或缺少证据",
+    "70-89": "主要要点正确，有一定解释和边界意识",
+    "90-100": "准确、完整，能结合边界和具体例子说明；不能因未覆盖的题目推断能力"
+  }
+}

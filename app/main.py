@@ -6,21 +6,31 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
-from app import config, llm
+from app import config, llm, knowledge
 from app.database import Base, Session, engine
 from app.models import Role, Question, Interview, Message, Report, now
 from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut
 
 ROOT = Path(__file__).resolve().parent.parent
-rubrics = json.loads((ROOT/'data/rubrics.json').read_text())
+rubrics = json.loads((ROOT/'data/rubrics.json').read_text(encoding='utf-8'))
 
 def uid(): return uuid.uuid4().hex
 def load_data():
+    # 本地文件是题库来源；停用已移除题目，但保留历史外键和历史对话。
     with Session.begin() as db:
         for filename, model in [('roles.json',Role),('questions.json',Question)]:
-            for row in json.loads((ROOT/'data'/filename).read_text()):
+            rows=json.loads((ROOT/'data'/filename).read_text(encoding='utf-8'))
+            if model is Question:
+                for old in db.scalars(select(Question)):
+                    old.active = False
+            for row in rows:
                 if model is Role: row['skills'] = json.dumps(row['skills'], ensure_ascii=False)
-                if not db.get(model, row['id']): db.add(model(**row))
+                item=db.get(model,row['id'])
+                if item:
+                    for key, value in row.items(): setattr(item,key,value)
+                    if model is Question: item.active=True
+                else:
+                    db.add(model(**row))
             db.flush()
 @asynccontextmanager
 async def lifespan(app):
@@ -54,15 +64,16 @@ def get_interview(db, iid):
 def ordered_messages(db, iid):
     return list(db.scalars(select(Message).where(Message.interview_id==iid).order_by(Message.created_at, Message.id)))
 def message_dict(m):
-    return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'created_at':m.created_at.isoformat()}
+    return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'created_at':m.created_at.isoformat(),'knowledge':json.loads(m.knowledge) if m.knowledge else []}
 def snapshot(db, interview):
     messages = ordered_messages(db, interview.id)
     return {'id':interview.id,'role_id':interview.role_id,'status':interview.status,'completed_questions':min(interview.question_index,4),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < 4 else None,'messages':[message_dict(m) for m in messages]}
 def lock_db(db): db.execute(text('BEGIN IMMEDIATE'))
 def add_question(db, interview):
     q = db.get(Question,json.loads(interview.question_ids)[interview.question_index])
-    db.add(Message(id=uid(), interview_id=interview.id,question_id=q.id,speaker='assistant',text=q.content))
-def prompt(name): return (ROOT/'app/prompts'/name).read_text()
+    evidence=knowledge.search(interview.role_id,q.content+' '+q.points)
+    db.add(Message(id=uid(), interview_id=interview.id,question_id=q.id,speaker='assistant',text=q.content,knowledge=json.dumps(evidence,ensure_ascii=False)))
+def prompt(name): return (ROOT/'app/prompts'/name).read_text(encoding='utf-8')
 
 @app.get('/api/v1/health')
 def health(): return {'status':'ok'}
@@ -76,7 +87,9 @@ def create(body: CreateInterview):
         if not db.get(Role,body.role_id): fail(404,'role_not_found','岗位不存在')
         ids=[]
         for category in config.CATEGORIES:
-            q = db.scalar(select(Question).where(Question.role_id==body.role_id,Question.category==category).order_by(Question.id))
+            candidates = list(db.scalars(select(Question).where(Question.role_id==body.role_id,Question.category==category,Question.active==True).order_by(Question.id)))
+            # 题库仍是问题来源；技术题优先选择有本岗位知识依据的候选题。
+            q = max(candidates, key=lambda item: bool(knowledge.search(body.role_id,item.content+' '+item.points,1))) if candidates else None
             if not q: fail(503,'question_missing','岗位题库不完整')
             ids.append(q.id)
         interview=Interview(id=uid(),role_id=body.role_id,question_ids=json.dumps(ids),status='active',question_index=0,followups=0)
@@ -111,7 +124,8 @@ def answer(iid: str, body: AnswerIn):
         interview.pending_request=body.request_id
         db.commit()
         q=db.get(Question,body.question_id); role=db.get(Role,interview.role_id)
-        payload={'role':role.name,'question':q.content,'evaluation_points':q.evaluation,'conversation':[{'speaker':m.speaker,'text':m.text} for m in ordered_messages(db,iid) if m.question_id==q.id]}
+        evidence=knowledge.search(role.id,q.content+' '+q.points+' '+body.text)
+        payload={'role':role.name,'question':q.content,'evaluation_points':q.evaluation,'knowledge':evidence,'conversation':[{'speaker':m.speaker,'text':m.text} for m in ordered_messages(db,iid) if m.question_id==q.id]}
         db.close()
     try:
         advice=llm.generate(prompt('interviewer.md'),payload,Advice)
@@ -125,7 +139,7 @@ def answer(iid: str, body: AnswerIn):
         # 后端控制追问上限和题目推进，模型只提出建议。
         if advice.action=='followup' and i.followups < config.MAX_FOLLOWUPS:
             i.followups+=1
-            db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.followup))
+            db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.followup,knowledge=json.dumps(evidence,ensure_ascii=False)))
         else:
             i.question_index+=1; i.followups=0
             if i.question_index < len(config.CATEGORIES): add_question(db,i)
@@ -145,15 +159,20 @@ def generate_report(iid):
             report.status='failed'; report.error='没有学生回答，无法生成评估'; db.commit(); fail(409,'no_answers','没有学生回答，无法生成评估')
         role=db.get(Role,i.role_id)
         all_msgs=ordered_messages(db,iid)
-        payload={'role':role.name,'rubric':role.rubric,'messages':[message_dict(m) for m in all_msgs]}
+        evidence_by_id={}
+        for m in msgs:
+            q=db.get(Question,m.question_id)
+            for doc in knowledge.search(role.id,q.content+' '+q.points+' '+m.text,2): evidence_by_id[doc['id']]=doc
+        evidence=list(evidence_by_id.values())
+        payload={'role':role.name,'rubric':{'role':rubrics['roles'][role.id],'anchors':rubrics['score_anchors']},'knowledge':evidence,'messages':[message_dict(m) for m in all_msgs]}
         ids={m.id for m in msgs}; answered={m.question_id for m in msgs}; questions=json.loads(i.question_ids)
-        report.status='generating'; report.error=None; db.commit()
+        report.status='generating'; report.error=None; report.version=rubrics['version']; db.commit()
     try:
         evaluation=llm.generate(prompt('evaluator.md'),payload,Evaluation)
         for name in rubrics['weights']:
             if not set(getattr(evaluation,name).evidence_ids).issubset(ids): raise llm.ModelError('报告引用了不存在的学生回答')
         data=evaluation.model_dump(); data['overall_score']=round(sum(data[k]['score']*v for k,v in rubrics['weights'].items()),2)
-        data['rubric_version']=rubrics['version']; data['weights']=rubrics['weights']; data['unanswered_question_ids']=[q for q in questions if q not in answered]
+        data['knowledge_evidence']=evidence; data['learning_resources']=[{'id':d['id'],'title':d['title'],'source':d['source'],'source_type':d['source_type']} for d in evidence]; data['rubric_version']=rubrics['version']; data['weights']=rubrics['weights']; data['unanswered_question_ids']=[q for q in questions if q not in answered]
         data['notice']='本报告仅供学习参考，不代表招聘录用结论；未回答题目未评估。'
     except llm.ModelError as exc:
         with Session.begin() as db:
@@ -186,3 +205,16 @@ def retry(iid: str):
         if not report: fail(404,'report_not_found','报告不存在')
         if report.status!='failed': fail(409,'invalid_state','仅失败报告可以重试')
     return generate_report(iid)
+
+@app.get('/api/v1/knowledge/search')
+def search_knowledge(role_id: str, q: str, limit: int=3):
+    if role_id not in ('cpp','web') or not q.strip() or not 1 <= limit <= 10:
+        fail(422,'invalid_input','岗位、查询或数量无效')
+    return knowledge.search(role_id,q,limit)
+
+@app.get('/api/v1/growth')
+def growth(role_id: str):
+    with Session() as db:
+        if not db.get(Role,role_id): fail(404,'role_not_found','岗位不存在')
+        rows=db.execute(select(Interview,Report).join(Report,Report.interview_id==Interview.id).where(Interview.role_id==role_id,Report.status=='ready').order_by(Interview.finished_at,Interview.id)).all()
+        return {'role_id':role_id,'points':[{'interview_id':i.id,'finished_at':i.finished_at.isoformat() if i.finished_at else None,'rubric_version':r.version,'overall_score':json.loads(r.data)['overall_score'],'dimensions':{k:json.loads(r.data)[k]['score'] for k in ('technical_correctness','depth','logic','relevance','expression')}} for i,r in rows]}

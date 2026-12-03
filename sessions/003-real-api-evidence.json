@@ -1,0 +1,300 @@
+{
+  "description": "仅含合成测试回答、真实模型返回的面试消息与报告；报告为补充评分标准后的重试结果。所有内容待人工审核。",
+  "model": "DeepSeek（配置模型；见 .env，未保存凭据）",
+  "sessions": [
+    {
+      "role": "cpp",
+      "messages": [
+        {
+          "id": "f662dbbf7343490fae546687b7c19de3",
+          "question_id": "cpp-01",
+          "speaker": "assistant",
+          "text": "解释 RAII 如何管理资源，并说明异常发生时的行为。"
+        },
+        {
+          "id": "4846fc4a9efa4c9685b95b66ce3ef66d",
+          "question_id": "cpp-01",
+          "speaker": "student",
+          "text": "RAII 将资源的所有权绑定对象生命周期，作用域退出时通过析构释放资源；构造失败时已构造的成员会析构。"
+        },
+        {
+          "id": "58179fb644df41b1840201b441056926",
+          "question_id": "cpp-01",
+          "speaker": "assistant",
+          "text": "你提到构造失败时已构造成员会析构，那么对象自身的析构函数会执行吗？异常沿栈展开时，如何保证已完全构造的局部对象释放资源？另外请结合 unique_ptr/shared_ptr 说明 RAII 如何表达独占与共享所有权，并说明析构中执行 close/提交失败时是否还能保证操作成功。"
+        }
+      ],
+      "report": {
+        "technical_correctness": {
+          "score": 78,
+          "analysis": "回答准确给出 RAII 将资源所有权绑定对象生命周期、作用域退出通过析构释放资源，并指出构造失败时已构造成员会析构，核心概念正确；但未明确对象自身构造失败时不会执行自身析构，也未说明异常栈展开对已完全构造局部对象的影响。",
+          "evidence_ids": [
+            "4846fc4a9efa4c9685b95b66ce3ef66d"
+          ]
+        },
+        "depth": {
+          "score": 58,
+          "analysis": "回答较简短，覆盖了 RAII 定义和一个构造失败边界，但没有展开异常安全保证、析构清理与操作成功之间的关系，也未结合 unique_ptr/shared_ptr 说明所有权表达。",
+          "evidence_ids": [
+            "4846fc4a9efa4c9685b95b66ce3ef66d"
+          ]
+        },
+        "logic": {
+          "score": 82,
+          "analysis": "表述按“所有权绑定生命周期—作用域退出释放—构造失败成员析构”展开，逻辑通顺，未出现自相矛盾。",
+          "evidence_ids": [
+            "4846fc4a9efa4c9685b95b66ce3ef66d"
+          ]
+        },
+        "relevance": {
+          "score": 88,
+          "analysis": "回答直接回应 RAII 如何管理资源及异常相关行为，紧扣题目；但异常行为部分只覆盖构造失败场景，覆盖面有限。",
+          "evidence_ids": [
+            "4846fc4a9efa4c9685b95b66ce3ef66d"
+          ]
+        },
+        "expression": {
+          "score": 82,
+          "analysis": "语言简洁清晰，术语使用基本准确；但句子信息密度较高，缺少对关键边界的进一步解释。",
+          "evidence_ids": [
+            "4846fc4a9efa4c9685b95b66ce3ef66d"
+          ]
+        },
+        "strengths": [
+          "准确说明 RAII 将资源所有权绑定到对象生命周期",
+          "指出作用域退出时通过析构释放资源",
+          "正确提到构造失败时已构造成员会析构"
+        ],
+        "technical_errors": [],
+        "knowledge_gaps": [
+          "未明确对象自身构造失败时不会执行自身析构函数",
+          "未说明异常栈展开时已完全构造的局部对象会析构并释放资源",
+          "未说明析构清理不等于强异常保证，也不保证 close 或提交成功",
+          "未结合 unique_ptr/shared_ptr 说明独占与共享所有权"
+        ],
+        "improvements": [
+          "补充异常栈展开路径下局部对象的析构行为",
+          "明确对象自身构造失败与成员构造失败的区别",
+          "区分资源释放与操作成功保证",
+          "用 unique_ptr/shared_ptr 举例说明 RAII 如何表达所有权"
+        ],
+        "learning_tasks": [
+          "复习 RAII 与异常安全，手写一个 RAII 封装（如文件句柄或锁）并验证异常路径",
+          "对比 unique_ptr、shared_ptr、weak_ptr 的所有权语义及循环引用问题",
+          "整理构造失败、栈展开、析构清理与操作成功保证之间的边界"
+        ],
+        "overall_score": 76.9,
+        "knowledge_evidence": [
+          {
+            "id": "cpp-raii",
+            "role_id": "cpp",
+            "title": "RAII 与资源所有权",
+            "tags": [
+              "RAII",
+              "资源",
+              "析构",
+              "异常",
+              "智能指针"
+            ],
+            "content": "RAII 把资源所有权绑定到对象生命周期。已经构造完成的成员在异常展开时会析构；自身构造失败的对象不会执行自身析构。析构清理不代表操作具有强异常保证，也不保证关闭或提交成功。",
+            "source_type": "obsidian_summary",
+            "source": "03-C++ Backend (C++ 后端)/02-Object and Resource Model (对象与资源模型)/06-RAII and Custom Allocation (RAII 与自定义分配).md",
+            "score": 51.268
+          },
+          {
+            "id": "cpp-pointer",
+            "role_id": "cpp",
+            "title": "智能指针和所有权",
+            "tags": [
+              "unique_ptr",
+              "shared_ptr",
+              "weak_ptr",
+              "智能指针",
+              "生命周期"
+            ],
+            "content": "unique_ptr 表示独占所有权，shared_ptr 表示共享所有权，weak_ptr 可观察共享对象而不延长寿命。共享所有权需要考虑循环引用，能使用值类型或唯一所有权时无需默认共享。",
+            "source_type": "obsidian_summary",
+            "source": "03-C++ Backend (C++ 后端)/03-Modern C++ (现代 C++)/03-Smart Pointers (智能指针).md",
+            "score": 14.108
+          }
+        ],
+        "learning_resources": [
+          {
+            "id": "cpp-raii",
+            "title": "RAII 与资源所有权",
+            "source": "03-C++ Backend (C++ 后端)/02-Object and Resource Model (对象与资源模型)/06-RAII and Custom Allocation (RAII 与自定义分配).md",
+            "source_type": "obsidian_summary"
+          },
+          {
+            "id": "cpp-pointer",
+            "title": "智能指针和所有权",
+            "source": "03-C++ Backend (C++ 后端)/03-Modern C++ (现代 C++)/03-Smart Pointers (智能指针).md",
+            "source_type": "obsidian_summary"
+          }
+        ],
+        "rubric_version": "2.0",
+        "weights": {
+          "technical_correctness": 0.3,
+          "depth": 0.2,
+          "logic": 0.2,
+          "relevance": 0.15,
+          "expression": 0.15
+        },
+        "unanswered_question_ids": [
+          "cpp-05",
+          "cpp-07",
+          "cpp-08"
+        ],
+        "notice": "本报告仅供学习参考，不代表招聘录用结论；未回答题目未评估。"
+      }
+    },
+    {
+      "role": "web",
+      "messages": [
+        {
+          "id": "ec5a211c4a194853ba4bb903185eb195",
+          "question_id": "web-01",
+          "speaker": "assistant",
+          "text": "解释 JavaScript 事件循环中微任务和宏任务的执行顺序。"
+        },
+        {
+          "id": "2f26d73f600e437dbd6c0f767e2c2b9b",
+          "question_id": "web-01",
+          "speaker": "student",
+          "text": "浏览器完成当前任务后会处理微任务队列，Promise 回调通常在微任务中执行，之后浏览器可能渲染。"
+        },
+        {
+          "id": "d04ae83d6b9b42248ab00f53657d5243",
+          "question_id": "web-01",
+          "speaker": "assistant",
+          "text": "你的回答方向正确，但还缺少对执行顺序细节的说明。能否结合一个同时包含同步代码、setTimeout 和 Promise.then 的例子，按调用栈与任务队列说明输出顺序？并补充：宏任务与微任务分别何时入队、微任务队列在什么时机清空，以及微任务中继续产生微任务会怎样执行？"
+        }
+      ],
+      "report": {
+        "technical_correctness": {
+          "score": 75,
+          "analysis": "核心表述正确：当前任务结束后处理微任务队列，Promise 回调通常进入微任务，微任务处理后浏览器可能渲染。但未区分宏任务，也未说明微任务队列的清空时机和微任务中继续产生微任务的行为，因此准确但不够完整。",
+          "evidence_ids": [
+            "2f26d73f600e437dbd6c0f767e2c2b9b"
+          ]
+        },
+        "depth": {
+          "score": 55,
+          "analysis": "回答停留在概括性描述，没有结合调用栈、任务队列或具体代码示例展开执行顺序，缺少对宏任务入队、微任务检查点和渲染时机的细化说明。",
+          "evidence_ids": [
+            "2f26d73f600e437dbd6c0f767e2c2b9b"
+          ]
+        },
+        "logic": {
+          "score": 78,
+          "analysis": "表述顺序基本符合事件循环的常见流程：当前任务完成、处理微任务、可能渲染。逻辑没有明显冲突，但因缺少宏任务与微任务的对比，论证链不完整。",
+          "evidence_ids": [
+            "2f26d73f600e437dbd6c0f767e2c2b9b"
+          ]
+        },
+        "relevance": {
+          "score": 78,
+          "analysis": "回答直接涉及微任务和 Promise 回调，也提到渲染时机，但题目要求解释微任务和宏任务的执行顺序，回答未充分覆盖宏任务部分及两者的顺序关系。",
+          "evidence_ids": [
+            "2f26d73f600e437dbd6c0f767e2c2b9b"
+          ]
+        },
+        "expression": {
+          "score": 82,
+          "analysis": "表达简洁、语句通顺，关键术语使用基本准确；但信息量较少，未形成完整解释。",
+          "evidence_ids": [
+            "2f26d73f600e437dbd6c0f767e2c2b9b"
+          ]
+        },
+        "strengths": [
+          "正确指出当前任务结束后会处理微任务队列",
+          "正确说明 Promise 回调通常在微任务中执行",
+          "提到微任务处理后浏览器可能进行渲染"
+        ],
+        "technical_errors": [],
+        "knowledge_gaps": [
+          "宏任务与微任务的区别及各自入队时机",
+          "微任务队列在事件循环中的清空时机",
+          "微任务执行过程中继续产生微任务时的处理方式",
+          "同步代码、setTimeout 和 Promise.then 混合时的具体输出顺序"
+        ],
+        "improvements": [
+          "补充宏任务与微任务的定义和常见来源，例如 setTimeout 与 Promise.then",
+          "结合一个同时包含同步代码、setTimeout 和 Promise.then 的例子，按调用栈与任务队列逐步说明输出顺序",
+          "说明微任务队列会在何时被清空，以及微任务继续添加微任务时会连续执行",
+          "说明浏览器渲染并非每次任务后必然发生，而是由浏览器在合适时机进行"
+        ],
+        "learning_tasks": [
+          "写出一段包含 console.log、setTimeout 和 Promise.then 的代码，并逐行推演输出顺序",
+          "用自己的话解释一次事件循环中宏任务、微任务队列清空和渲染机会的先后关系",
+          "查阅 MDN 微任务指南，整理微任务检查点与微任务递归入队的要点"
+        ],
+        "overall_score": 73.1,
+        "knowledge_evidence": [
+          {
+            "id": "web-eventloop",
+            "role_id": "web",
+            "title": "事件循环与微任务",
+            "tags": [
+              "JavaScript",
+              "事件循环",
+              "微任务",
+              "宏任务",
+              "Promise"
+            ],
+            "content": "浏览器执行一个任务后，会在合适的微任务检查点处理微任务队列，微任务可能继续加入微任务；随后浏览器可进行渲染。Promise 回调通常进入微任务队列，应结合执行环境分析。",
+            "source_type": "supplement",
+            "source": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide",
+            "score": 70.557
+          },
+          {
+            "id": "web-render",
+            "role_id": "web",
+            "title": "浏览器关键渲染路径",
+            "tags": [
+              "浏览器",
+              "HTML",
+              "CSS",
+              "DOM",
+              "渲染",
+              "首屏",
+              "性能"
+            ],
+            "content": "浏览器解析 HTML 形成 DOM、处理样式形成 CSSOM，再进行渲染树构建、布局和绘制。性能优化应先测量瓶颈，再考虑阻塞资源、资源体积和布局开销。",
+            "source_type": "supplement",
+            "source": "https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/Critical_rendering_path",
+            "score": 11.156
+          }
+        ],
+        "learning_resources": [
+          {
+            "id": "web-eventloop",
+            "title": "事件循环与微任务",
+            "source": "https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Microtask_guide",
+            "source_type": "supplement"
+          },
+          {
+            "id": "web-render",
+            "title": "浏览器关键渲染路径",
+            "source": "https://developer.mozilla.org/en-US/docs/Web/Performance/Guides/Critical_rendering_path",
+            "source_type": "supplement"
+          }
+        ],
+        "rubric_version": "2.0",
+        "weights": {
+          "technical_correctness": 0.3,
+          "depth": 0.2,
+          "logic": 0.2,
+          "relevance": 0.15,
+          "expression": 0.15
+        },
+        "unanswered_question_ids": [
+          "web-05",
+          "web-07",
+          "web-08"
+        ],
+        "notice": "本报告仅供学习参考，不代表招聘录用结论；未回答题目未评估。"
+      }
+    }
+  ]
+}

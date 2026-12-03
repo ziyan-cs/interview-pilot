@@ -38,6 +38,7 @@ class MessageOut(BaseModel):
     text: str
     request_id: str | None
     created_at: str
+    knowledge: list[dict] = []
 class InterviewOut(BaseModel):
     id: str
     role_id: str
