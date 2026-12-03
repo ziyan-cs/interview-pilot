@@ -11,7 +11,7 @@ from app.database import Base, Session, engine
 from app.models import Role, Question, Interview, Message, Report, now
 from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = config.BACKEND
 rubrics = json.loads((ROOT/'data/rubrics.json').read_text(encoding='utf-8'))
 
 def uid(): return uuid.uuid4().hex

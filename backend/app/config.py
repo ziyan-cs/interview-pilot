@@ -2,7 +2,8 @@ import os
 from pathlib import Path
 from dotenv import dotenv_values
 
-ROOT = Path(__file__).resolve().parent.parent
+BACKEND = Path(__file__).resolve().parent.parent
+ROOT = BACKEND.parent
 CONFIG = {**dotenv_values(ROOT / '.env'), **os.environ}
 DATABASE_URL = CONFIG.get('DATABASE_URL', f"sqlite:///{ROOT / 'interview.db'}")
 API_KEY = CONFIG.get('DEEPSEEK_API_KEY', '') or ''

@@ -17,11 +17,11 @@ DEEPSEEK_MODEL=deepseek-flash
 ### 方式一：uv
 
 ```bash
-uv sync
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+uv sync --project backend
+uv run --project backend uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 ```
 
-测试：`uv run python -m pytest -q`。依赖锁定在 `uv.lock`。
+测试：`uv run --project backend python -m pytest -q`。依赖锁定在 `backend/uv.lock`。
 
 ### 方式二：标准 Python、venv 和 pip
 
@@ -42,13 +42,13 @@ py -3.12 -m venv .venv
 激活后运行：
 
 ```bash
-python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m pip install -r backend/requirements.txt
+python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 ```
 
-测试：`python -m pytest -q`。`requirements.txt` 从 `uv.lock` 导出并固定版本，依赖变化后使用 `uv export --frozen --format requirements-txt --no-hashes --all-groups --no-emit-project -o requirements.txt` 更新。已在 Linux 上验证两种安装方案及 pip 方案服务启动；Windows 命令尚未实测。
+测试：`python -m pytest -q`。`backend/requirements.txt` 从 `backend/uv.lock` 导出并固定版本，依赖变化后使用 `uv export --project backend --frozen --format requirements-txt --no-hashes --all-groups --no-emit-project -o backend/requirements.txt` 更新。已在 Linux 上验证两种安装方案及 pip 方案服务启动；Windows 命令尚未实测。
 
-首次启动自动执行 Alembic 迁移并导入 `data/`，SQLite 文件 `interview.db` 不进入 Git。每次启动会按 ID 更新岗位和题目；从文件中移除的题目停止用于新会话，但保留原数据库记录和历史外键。历史消息保留原提问文本；进行中的会话后续评估要点会读取更新后的题目，请谨慎修改正在使用的题目。
+首次启动自动执行 Alembic 迁移并导入 `backend/data/`，SQLite 文件 `interview.db` 不进入 Git。每次启动会按 ID 更新岗位和题目；从文件中移除的题目停止用于新会话，但保留原数据库记录和历史外键。历史消息保留原提问文本；进行中的会话后续评估要点会读取更新后的题目，请谨慎修改正在使用的题目。
 
 ## `/docs` 人工验收
 
@@ -65,9 +65,9 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 ## 知识库与代码
 
-`data/knowledge.json` 保存独立的岗位技术摘要。`obsidian_summary` 项是来自 `obsidian_coding` 笔记的整理摘要，`source` 为相对于笔记根目录的路径；`supplement` 项是来自官方文档的补充摘要和链接。不会读取或修改原始笔记来运行服务。项目只提交相关摘要，不提交笔记原件。中文二元片段与英文词的本地匹配适合当前小语料，不能保证语义召回，检索得分也不是事实正确性或置信度。
+`knowledge/cpp-backend/knowledge.json` 和 `knowledge/web-frontend/knowledge.json` 保存独立的岗位技术摘要。`obsidian_summary` 项是来自 `obsidian_coding` 笔记的整理摘要，`source` 为相对于笔记根目录的路径；`supplement` 项是来自官方文档的补充摘要和链接。不会读取或修改原始笔记来运行服务。项目只提交相关摘要，不提交笔记原件。中文二元片段与英文词的本地匹配适合当前小语料，不能保证语义召回，检索得分也不是事实正确性或置信度。
 
-`app/main.py` 包含接口和会话流程；`app/knowledge.py` 做检索；`app/llm.py` 封装 DeepSeek；`app/models.py`、`app/database.py` 和 `migrations/` 管理数据；`data/questions.json` 和 `data/rubrics.json` 维护题目及评分标准；`tests/` 使用可控模型响应测试。
+`backend/app/main.py` 包含接口和会话流程；`backend/app/knowledge.py` 做检索；`backend/app/llm.py` 封装 DeepSeek；`backend/app/models.py`、`backend/app/database.py` 和 `backend/migrations/` 管理数据；`backend/data/questions.json` 和 `backend/data/rubrics.json` 维护题目及评分标准；`tests/` 使用可控模型响应测试。
 
 `sessions/` 按文件名排序即可依次阅读：`000-context.md` 是共同背景；已有的 `NNN-prompt.md` 是用户提供的要求，`NNN-response.md` 是回复，`NNN-z-序号-描述` 是补充材料。并非每轮都有 prompt 文件。文字面试和知识库阶段的衔接见 [002 开发记录](sessions/002-z-01-development.md) 和 [003 开发记录](sessions/003-z-01-development.md)。
 

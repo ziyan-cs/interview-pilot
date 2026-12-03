@@ -1,0 +1,79 @@
+[
+  {
+    "id": "cpp-raii",
+    "role_id": "cpp",
+    "title": "RAII 与资源所有权",
+    "tags": [
+      "RAII",
+      "资源",
+      "析构",
+      "异常",
+      "智能指针"
+    ],
+    "content": "RAII 把资源所有权绑定到对象生命周期。已经构造完成的成员在异常展开时会析构；自身构造失败的对象不会执行自身析构。析构清理不代表操作具有强异常保证，也不保证关闭或提交成功。",
+    "source_type": "obsidian_summary",
+    "source": "03-C++ Backend (C++ 后端)/02-Object and Resource Model (对象与资源模型)/06-RAII and Custom Allocation (RAII 与自定义分配).md"
+  },
+  {
+    "id": "cpp-pointer",
+    "role_id": "cpp",
+    "title": "智能指针和所有权",
+    "tags": [
+      "unique_ptr",
+      "shared_ptr",
+      "weak_ptr",
+      "智能指针",
+      "生命周期"
+    ],
+    "content": "unique_ptr 表示独占所有权，shared_ptr 表示共享所有权，weak_ptr 可观察共享对象而不延长寿命。共享所有权需要考虑循环引用，能使用值类型或唯一所有权时无需默认共享。",
+    "source_type": "obsidian_summary",
+    "source": "03-C++ Backend (C++ 后端)/03-Modern C++ (现代 C++)/03-Smart Pointers (智能指针).md"
+  },
+  {
+    "id": "cpp-vector",
+    "role_id": "cpp",
+    "title": "序列容器和迭代器失效",
+    "tags": [
+      "vector",
+      "STL",
+      "容器",
+      "迭代器",
+      "扩容"
+    ],
+    "content": "选择序列容器时考虑连续存储、两端操作和迭代器稳定性。vector 扩容重分配会使原有元素的引用、指针和迭代器失效；没有重分配时也应按具体插删操作判断失效范围。",
+    "source_type": "obsidian_summary",
+    "source": "03-C++ Backend (C++ 后端)/04-STL and Data Structures (STL 与数据结构)/01-Sequence Containers (顺序容器).md"
+  },
+  {
+    "id": "cpp-concurrency",
+    "role_id": "cpp",
+    "title": "线程同步与共享状态",
+    "tags": [
+      "线程",
+      "并发",
+      "互斥锁",
+      "mutex",
+      "原子",
+      "数据竞争"
+    ],
+    "content": "线程本身不保证共享状态正确。先明确读写所有权，再使用互斥锁等同步原语；原子操作可保护特定原子变量，复合不变量仍需整体同步方案，并考虑死锁与锁持有时间。",
+    "source_type": "obsidian_summary",
+    "source": "03-C++ Backend (C++ 后端)/05-Concurrency and Performance (并发与性能)/01-Threads Locks and Coordination (线程锁与协作).md"
+  },
+  {
+    "id": "cpp-tcp",
+    "role_id": "cpp",
+    "title": "TCP 字节流与分帧",
+    "tags": [
+      "TCP",
+      "粘包",
+      "拆包",
+      "字节流",
+      "分帧",
+      "网络"
+    ],
+    "content": "TCP 提供有序字节流而不保留应用消息边界。应用需要固定长度、分隔符或长度前缀等分帧，处理部分读取和多帧合并，并对帧长度和缓冲区设置上限。",
+    "source_type": "obsidian_summary",
+    "source": "06-Systems and Networking (系统与网络)/02-Network Protocols (网络协议)/04-TCP Stream Framing (TCP 流式分帧).md"
+  }
+]

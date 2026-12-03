@@ -18,7 +18,9 @@ def tokens(text):
 
 
 def search(role_id, query, limit=3):
-    docs = [d for d in json.loads((ROOT/'data/knowledge.json').read_text(encoding='utf-8')) if d['role_id'] == role_id]
+    folder = {'cpp':'cpp-backend','web':'web-frontend'}.get(role_id)
+    if not folder: return []
+    docs = json.loads((ROOT/'knowledge'/folder/'knowledge.json').read_text(encoding='utf-8'))
     query_tokens = set(tokens(query))
     if not query_tokens: return []
     indexed = [(doc, Counter(tokens(doc['title']+' '+' '.join(doc['tags'])+' '+doc['content']))) for doc in docs]
