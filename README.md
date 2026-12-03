@@ -69,7 +69,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 `app/main.py` 包含接口和会话流程；`app/knowledge.py` 做检索；`app/llm.py` 封装 DeepSeek；`app/models.py`、`app/database.py` 和 `migrations/` 管理数据；`data/questions.json` 和 `data/rubrics.json` 维护题目及评分标准；`tests/` 使用可控模型响应测试。
 
-`sessions/` 按文件名排序即可依次阅读：`000-context.md` 是共同背景；每轮依次为 `NNN-prompt.md`（要求）、`NNN-response.md`（回复）和 `NNN-z-序号-描述`（补充材料）。文字面试和知识库阶段的衔接见 [002 开发记录](sessions/002-z-01-development.md) 和 [003 开发记录](sessions/003-z-01-development.md)。
+`sessions/` 按文件名排序即可依次阅读：`000-context.md` 是共同背景；已有的 `NNN-prompt.md` 是用户提供的要求，`NNN-response.md` 是回复，`NNN-z-序号-描述` 是补充材料。并非每轮都有 prompt 文件。文字面试和知识库阶段的衔接见 [002 开发记录](sessions/002-z-01-development.md) 和 [003 开发记录](sessions/003-z-01-development.md)。
 
 历史问答保留了当时的路径：`001-backend-text-mvp.md` 和 `002-backend-text-mvp.md` 对应现在的 [002 原始开发记录](sessions/002-z-02-backend-text-mvp.md)；`002-development.md`、`003-development.md` 对应上面的阶段记录，`003-real-api-evidence.json` 对应 [003 真实调用证据](sessions/003-z-02-real-api-evidence.json)。历史中提到的 `sessions/README.md` 已移除；它可通过 Git 历史查看，不代表当前有第二套手册。
 
