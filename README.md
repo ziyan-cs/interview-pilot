@@ -69,6 +69,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 `app/main.py` 包含接口和会话流程；`app/knowledge.py` 做检索；`app/llm.py` 封装 DeepSeek；`app/models.py`、`app/database.py` 和 `migrations/` 管理数据；`data/questions.json` 和 `data/rubrics.json` 维护题目及评分标准；`tests/` 使用可控模型响应测试。
 
+文字面试和知识库阶段的实现与衔接见 [002 开发记录](sessions/002-development.md) 和 [003 开发记录](sessions/003-development.md)。
+
 ## 限制与后续
 
 本版仅面向本机单用户、单进程，未实现认证、可靠任务队列或多进程故障恢复。题库和知识摘要需要人工审核；报告只校验证据 ID，不能证明结论正确；评分版本不同时不应直接比较成长曲线。真实模型已用合成回答进行少量验证，但不代表所有问题、模型输出和网络环境均可靠。
