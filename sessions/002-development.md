@@ -1,6 +1,6 @@
 # 002 开发记录：文字面试后端
 
-对应需求：[002-prompt.md](002-prompt.md)；完整回复：[002-response.md](002-response.md)。本记录按会话编号归档，已有的 [001-backend-text-mvp.md](001-backend-text-mvp.md) 是同一阶段的原始开发记录，继续保留。
+对应需求：[002-prompt.md](002-prompt.md)；完整回复：[002-response.md](002-response.md)。本记录按会话编号归档，[002-backend-text-mvp.md](002-backend-text-mvp.md) 是同一阶段的原始开发记录，原名 `001-backend-text-mvp.md`，内容保持不变。
 
 ## 目标与实现
 
