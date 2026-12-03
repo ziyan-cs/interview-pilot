@@ -45,6 +45,7 @@ class Message(Base):
     request_id: Mapped[str | None] = mapped_column(nullable=True)
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
     knowledge: Mapped[str | None] = mapped_column(Text, nullable=True)
+    transcription_id: Mapped[str | None] = mapped_column(ForeignKey('transcriptions.id'), unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 class Report(Base):
     __tablename__ = 'reports'
@@ -53,3 +54,11 @@ class Report(Base):
     data: Mapped[str | None] = mapped_column(Text, nullable=True)
     error: Mapped[str | None] = mapped_column(nullable=True)
     version: Mapped[str]
+class Transcription(Base):
+    __tablename__ = 'transcriptions'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    interview_id: Mapped[str] = mapped_column(ForeignKey('interviews.id'))
+    question_id: Mapped[str] = mapped_column(ForeignKey('questions.id'))
+    text: Mapped[str] = mapped_column(Text)
+    metrics: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)

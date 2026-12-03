@@ -2,14 +2,14 @@ import json
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, UploadFile, File, Form
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
-from app import config, llm, knowledge
+from app import config, llm, knowledge, voice
 from app.database import Base, Session, engine
-from app.models import Role, Question, Interview, Message, Report, now
-from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut
+from app.models import Role, Question, Interview, Message, Report, Transcription, now
+from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut
 
 ROOT = config.BACKEND
 rubrics = json.loads((ROOT/'data/rubrics.json').read_text(encoding='utf-8'))
@@ -64,7 +64,7 @@ def get_interview(db, iid):
 def ordered_messages(db, iid):
     return list(db.scalars(select(Message).where(Message.interview_id==iid).order_by(Message.created_at, Message.id)))
 def message_dict(m):
-    return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'created_at':m.created_at.isoformat(),'knowledge':json.loads(m.knowledge) if m.knowledge else []}
+    return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'transcription_id':m.transcription_id,'created_at':m.created_at.isoformat(),'knowledge':json.loads(m.knowledge) if m.knowledge else []}
 def snapshot(db, interview):
     messages = ordered_messages(db, interview.id)
     return {'id':interview.id,'role_id':interview.role_id,'status':interview.status,'completed_questions':min(interview.question_index,4),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < 4 else None,'messages':[message_dict(m) for m in messages]}
@@ -112,14 +112,20 @@ def answer(iid: str, body: AnswerIn):
         lock_db(db)
         interview=get_interview(db,iid)
         existing=db.scalar(select(Message).where(Message.interview_id==iid,Message.request_id==body.request_id))
-        if existing and (existing.text != body.text or existing.question_id != body.question_id): fail(409,'request_conflict','请求 ID 已用于其他回答')
+        if existing and (existing.text != body.text or existing.question_id != body.question_id or existing.transcription_id != body.transcription_id): fail(409,'request_conflict','请求 ID 已用于其他回答')
         if existing and existing.result:
             result=json.loads(existing.result); db.rollback(); return result
         if interview.status != 'active': fail(409,'session_completed','面试已结束')
         if interview.pending_request: fail(409,'generation_in_progress','会话正在处理回答')
         if json.loads(interview.question_ids)[interview.question_index] != body.question_id: fail(409,'question_conflict','不是当前题目')
         if not existing:
-            existing=Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='student',text=body.text,request_id=body.request_id)
+            if body.transcription_id:
+                transcript=db.get(Transcription,body.transcription_id)
+                if not transcript or transcript.interview_id != iid or transcript.question_id != body.question_id:
+                    fail(409,'transcription_conflict','转写记录与当前问题不匹配')
+                if db.scalar(select(Message).where(Message.transcription_id==body.transcription_id)):
+                    fail(409,'transcription_used','该转写已提交')
+            existing=Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='student',text=body.text,request_id=body.request_id,transcription_id=body.transcription_id)
             db.add(existing)
         interview.pending_request=body.request_id
         db.commit()
@@ -166,13 +172,18 @@ def generate_report(iid):
         evidence=list(evidence_by_id.values())
         payload={'role':role.name,'rubric':{'role':rubrics['roles'][role.id],'anchors':rubrics['score_anchors']},'knowledge':evidence,'messages':[message_dict(m) for m in all_msgs]}
         ids={m.id for m in msgs}; answered={m.question_id for m in msgs}; questions=json.loads(i.question_ids)
+        voice_observations=[]
+        for m in msgs:
+            if m.transcription_id:
+                record=db.get(Transcription,m.transcription_id)
+                voice_observations.append({'message_id':m.id,**voice.confirmed_observation(m.text,record.text,json.loads(record.metrics))})
         report.status='generating'; report.error=None; report.version=rubrics['version']; db.commit()
     try:
         evaluation=llm.generate(prompt('evaluator.md'),payload,Evaluation)
         for name in rubrics['weights']:
             if not set(getattr(evaluation,name).evidence_ids).issubset(ids): raise llm.ModelError('报告引用了不存在的学生回答')
         data=evaluation.model_dump(); data['overall_score']=round(sum(data[k]['score']*v for k,v in rubrics['weights'].items()),2)
-        data['knowledge_evidence']=evidence; data['learning_resources']=[{'id':d['id'],'title':d['title'],'source':d['source'],'source_type':d['source_type']} for d in evidence]; data['rubric_version']=rubrics['version']; data['weights']=rubrics['weights']; data['unanswered_question_ids']=[q for q in questions if q not in answered]
+        data['voice_observations']=voice_observations; data['knowledge_evidence']=evidence; data['learning_resources']=[{'id':d['id'],'title':d['title'],'source':d['source'],'source_type':d['source_type']} for d in evidence]; data['rubric_version']=rubrics['version']; data['weights']=rubrics['weights']; data['unanswered_question_ids']=[q for q in questions if q not in answered]
         data['notice']='本报告仅供学习参考，不代表招聘录用结论；未回答题目未评估。'
     except llm.ModelError as exc:
         with Session.begin() as db:
@@ -218,3 +229,38 @@ def growth(role_id: str):
         if not db.get(Role,role_id): fail(404,'role_not_found','岗位不存在')
         rows=db.execute(select(Interview,Report).join(Report,Report.interview_id==Interview.id).where(Interview.role_id==role_id,Report.status=='ready').order_by(Interview.finished_at,Interview.id)).all()
         return {'role_id':role_id,'points':[{'interview_id':i.id,'finished_at':i.finished_at.isoformat() if i.finished_at else None,'rubric_version':r.version,'overall_score':json.loads(r.data)['overall_score'],'dimensions':{k:json.loads(r.data)[k]['score'] for k in ('technical_correctness','depth','logic','relevance','expression')}} for i,r in rows]}
+
+@app.post('/api/v1/interviews/{iid}/transcriptions', status_code=201, response_model=TranscriptionOut)
+async def create_transcription(iid: str, question_id: str = Form(...), audio: UploadFile = File(...)):
+    # 先校验会话，再读取上传；audio.close() 释放框架可能使用的临时文件。
+    with Session() as db:
+        interview=get_interview(db,iid)
+        if interview.status!='active': fail(409,'session_completed','面试已结束')
+        if interview.pending_request: fail(409,'generation_in_progress','会话正在处理回答')
+        if json.loads(interview.question_ids)[interview.question_index] != question_id: fail(409,'question_conflict','不是当前题目')
+    try:
+        chunks=[]; total=0
+        while True:
+            chunk=await audio.read(1024*1024)
+            if not chunk: break
+            total+=len(chunk)
+            if total > voice.MAX_BYTES: fail(413,'audio_too_large','音频超过 24 MiB')
+            chunks.append(chunk)
+    finally:
+        await audio.close()
+    try:
+        from starlette.concurrency import run_in_threadpool
+        transcript, metrics=await run_in_threadpool(voice.transcribe,b''.join(chunks))
+    except voice.VoiceUnavailable as exc:
+        fail(503,'audio_unavailable',str(exc))
+    except voice.VoiceError as exc:
+        fail(422,'audio_error',str(exc))
+    except (ImportError, OSError) as exc:
+        fail(503,'audio_unavailable','语音依赖不可用，请检查运行环境')
+    with Session() as db:
+        lock_db(db); interview=get_interview(db,iid)
+        if interview.status!='active' or interview.pending_request or json.loads(interview.question_ids)[interview.question_index] != question_id:
+            fail(409,'question_conflict','转写期间会话已发生变化')
+        record=Transcription(id=uid(),interview_id=iid,question_id=question_id,text=transcript,metrics=json.dumps(metrics,ensure_ascii=False))
+        db.add(record); db.commit()
+        return {'id':record.id,'question_id':record.question_id,'text':record.text,'metrics':metrics,'requires_confirmation':True}

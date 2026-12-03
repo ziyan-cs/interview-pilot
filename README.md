@@ -1,6 +1,6 @@
 # Interview Pilot
 
-面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、基于证据的评估报告、面试历史、成长数据及本地知识检索。语音、情感分析和前端界面尚未实现。
+面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、本地中文语音转写与确认、基于证据的评估报告、面试历史、成长数据及本地知识检索。情感识别、语音清晰度评判和前端界面尚未实现。
 
 ## 环境与配置
 
@@ -21,7 +21,7 @@ uv sync --project backend
 uv run --project backend uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 ```
 
-测试：`uv run --project backend python -m pytest -q`。依赖锁定在 `backend/uv.lock`。
+测试：`uv run --project backend python -m pytest -q`。依赖锁定在 `backend/uv.lock`。在 NixOS 上使用语音功能或运行语音测试前，先在当前终端执行 `source scripts/nixos-audio-libs.sh`，让预编译音频依赖找到 `libstdc++` 和 `zlib`；本机已验证，其他发行版一般不需要。
 
 ### 方式二：标准 Python、venv 和 pip
 
@@ -50,6 +50,23 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 首次启动自动执行 Alembic 迁移并导入 `backend/data/`，SQLite 文件 `interview.db` 不进入 Git。每次启动会按 ID 更新岗位和题目；从文件中移除的题目停止用于新会话，但保留原数据库记录和历史外键。历史消息保留原提问文本；进行中的会话后续评估要点会读取更新后的题目，请谨慎修改正在使用的题目。
 
+## 本地语音模型与隐私
+
+语音识别使用本地 SenseVoiceSmall INT8（[模型及来源](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17)）；权重受 [FunASR 模型许可 1.1](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) 约束，请阅读条款并保留作者及模型来源。推理依赖 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)，Apache-2.0。模型约 239 MB，不提交 Git；当前机器已下载到 `.models/sensevoice/`。新机器需手动下载 `model.int8.onnx` 与 `tokens.txt` 到该目录，或在根目录 `.env` 设置 `ASR_MODEL_DIR` 指向含这两个文件的目录。只使用文字面试时不需模型。
+
+可从固定版本下载 [model.int8.onnx](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx) 和 [tokens.txt](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt)。文件 SHA-256 分别为 `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51` 和 `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`；Linux 可用 `sha256sum` 核对。
+
+上传时支持 16 位 PCM WAV，单声道或双声道，采样率 16、22.05、24、44.1、48 kHz；时长 0.5–120 秒、文件最多 24 MiB。上传的音频只在服务器请求处理期间暂存于内存或框架临时文件，关闭后删除，不发送给 DeepSeek；你自己录制的原文件仍由你管理。转写预览、声学统计及确认后的文字保存在本地 SQLite。确认文字后按现有面试流程发送给 DeepSeek，请勿在未授权时提交敏感内容。
+
+## 语音验收
+
+1. 启动服务，使用 `/docs` 创建面试并记下会话 ID 和 `current_question_id`。本机 NixOS 可在另一个终端用 `pw-record --rate 16000 --channels 1 --format s16 /tmp/interview-answer.wav` 录音，结束时按 Ctrl+C；也可使用其他工具录制上述格式。麦克风录音尚需你自己验证。
+2. 在 `POST /api/v1/interviews/{iid}/transcriptions` 填入当前 `question_id` 并上传 WAV，查看返回的文字、转写 ID 和统计。此时不会自动提交回答。
+3. 确认或修改转写后，在 `POST /api/v1/interviews/{iid}/answers` 的请求体填写 `question_id`、新的 `request_id`、确认后的 `text` 和 `transcription_id`。同一转写只能关联一次回答；模型出错时用同一请求 ID 和相同内容重试。
+4. 结束面试并查询报告，查看 `voice_observations`：包含录音时长、固定阈值估算的非静音与停顿、削波比例，以及确认文本的每分钟汉字数。噪声会干扰阈值结果，汉字速率按整段时长计算并包含停顿；清晰度和情绪均标记不可评估，不推断自信程度。
+
+公开样本的本机模型对比和限制见 [004 语音评估记录](evidence/verification/004-voice-benchmark.md)。
+
 ## `/docs` 人工验收
 
 打开 http://127.0.0.1:8000/docs。依次调用：
@@ -77,4 +94,4 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 本版仅面向本机单用户、单进程，未实现认证、可靠任务队列或多进程故障恢复。题库和知识摘要需要人工审核；报告只校验证据 ID，不能证明结论正确；评分版本不同时不应直接比较成长曲线。真实模型已用合成回答进行少量验证，但不代表所有问题、模型输出和网络环境均可靠。
 
-语音接入建议先独立验证中文转写准确率、延迟、CPU/内存、许可和隐私边界，再接入转写后的文字面试流程；只有在音频和可验证指标可用时才评估语速或清晰度，情绪和自信度不应作为确定事实。尚未选择或验证具体识别、情感模型，也未实现相关接口。
+已在单个公开中文样本验证本地识别和报告数据流；不同口音、噪声、专业术语、其他设备和完整真人面试仍需人工验收。清晰度、情绪和自信度不作确定性评判。

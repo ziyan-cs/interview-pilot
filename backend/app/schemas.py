@@ -6,6 +6,7 @@ class AnswerIn(BaseModel):
     request_id: str = Field(min_length=1, max_length=100)
     question_id: str = Field(min_length=1, max_length=100)
     text: str = Field(min_length=1, max_length=10000)
+    transcription_id: str | None = Field(default=None, min_length=1, max_length=100)
 class Advice(BaseModel):
     action: Literal['followup','next']
     followup: str = Field(default='', max_length=1000)
@@ -39,6 +40,7 @@ class MessageOut(BaseModel):
     request_id: str | None
     created_at: str
     knowledge: list[dict] = []
+    transcription_id: str | None = None
 class InterviewOut(BaseModel):
     id: str
     role_id: str
@@ -58,3 +60,10 @@ class HistoryOut(BaseModel):
     status: str
     created_at: str
     report_status: str | None
+
+class TranscriptionOut(BaseModel):
+    id: str
+    question_id: str
+    text: str
+    metrics: dict
+    requires_confirmation: bool
