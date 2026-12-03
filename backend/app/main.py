@@ -2,14 +2,14 @@ import json
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, Request, UploadFile, File, Form
+from fastapi import FastAPI, Request, UploadFile, File, Form, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 from app import config, llm, knowledge, voice
 from app.database import Base, Session, engine
 from app.models import Role, Question, Interview, Message, Report, Transcription, now
-from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut
+from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut, KnowledgeOut, GrowthOut
 
 ROOT = config.BACKEND
 rubrics = json.loads((ROOT/'data/rubrics.json').read_text(encoding='utf-8'))
@@ -47,7 +47,16 @@ async def lifespan(app):
         for report in db.scalars(select(Report).where(Report.status == 'generating')):
             report.status, report.error = 'failed', '服务重启中断生成，请重试'
     yield
-app = FastAPI(title='Interview Pilot', lifespan=lifespan)
+app = FastAPI(title='Interview Pilot', version='0.2.0', lifespan=lifespan,
+    description='本地单用户面试 API。文字回答会发送给模型服务；音频仅在本地临时处理。',
+    openapi_tags=[{'name':name,'description':description} for name,description in [
+        ('健康检查','检查服务是否可用'),('岗位','查询可用岗位'),('面试','创建、恢复、回答、结束与历史'),
+        ('语音','本地转写与人工确认'),('报告','评估报告查询与重试'),('知识库','检索岗位资料'),('成长','查询岗位历史评分')]])
+
+_ERROR_DESCRIPTIONS = {404:'资源不存在',409:'会话状态冲突',413:'音频超过大小限制',422:'输入参数或音频不合法',503:'模型或本地识别服务不可用'}
+def error_docs(*codes):
+    return {code:{'description':_ERROR_DESCRIPTIONS[code], 'content':{'application/json':{'example':{'error':{'code':'error_code','message':_ERROR_DESCRIPTIONS[code]}}}}} for code in codes}
+
 class Problem(Exception):
     def __init__(self, status, code, message): self.status,self.code,self.message=status,code,message
 @app.exception_handler(Problem)
@@ -75,13 +84,13 @@ def add_question(db, interview):
     db.add(Message(id=uid(), interview_id=interview.id,question_id=q.id,speaker='assistant',text=q.content,knowledge=json.dumps(evidence,ensure_ascii=False)))
 def prompt(name): return (ROOT/'app/prompts'/name).read_text(encoding='utf-8')
 
-@app.get('/api/v1/health')
+@app.get('/api/v1/health', tags=['健康检查'], summary='检查服务状态', description='仅表示进程可响应，不验证 DeepSeek 或语音模型。')
 def health(): return {'status':'ok'}
-@app.get('/api/v1/roles', response_model=list[RoleOut])
+@app.get('/api/v1/roles', response_model=list[RoleOut], tags=['岗位'], summary='获取岗位列表')
 def roles():
     with Session() as db:
         return [{'id':r.id,'name':r.name,'description':r.description,'skills':json.loads(r.skills),'rubric':r.rubric} for r in db.scalars(select(Role).order_by(Role.id))]
-@app.post('/api/v1/interviews', status_code=201, response_model=InterviewOut)
+@app.post('/api/v1/interviews', status_code=201, response_model=InterviewOut, tags=['面试'], summary='创建面试并返回首题', responses=error_docs(404,422,503))
 def create(body: CreateInterview):
     with Session.begin() as db:
         if not db.get(Role,body.role_id): fail(404,'role_not_found','岗位不存在')
@@ -95,17 +104,17 @@ def create(body: CreateInterview):
         interview=Interview(id=uid(),role_id=body.role_id,question_ids=json.dumps(ids),status='active',question_index=0,followups=0)
         db.add(interview); db.flush(); add_question(db, interview); db.flush()
         return snapshot(db,interview)
-@app.get('/api/v1/interviews', response_model=list[HistoryOut])
+@app.get('/api/v1/interviews', response_model=list[HistoryOut], tags=['面试'], summary='获取面试历史', description='可按岗位筛选，limit 范围 1–100，offset 从 0 开始。', responses=error_docs(422))
 def history(role_id: str | None=None, limit: int=50, offset: int=0):
     if not 1 <= limit <= 100 or offset < 0: fail(422,'invalid_input','分页参数无效')
     with Session() as db:
         query=select(Interview).order_by(Interview.created_at.desc()).limit(limit).offset(offset)
         if role_id: query=query.where(Interview.role_id==role_id)
         return [{'id':i.id,'role_id':i.role_id,'status':i.status,'created_at':i.created_at.isoformat(),'report_status':(db.get(Report,i.id).status if db.get(Report,i.id) else None)} for i in db.scalars(query)]
-@app.get('/api/v1/interviews/{iid}', response_model=InterviewOut)
+@app.get('/api/v1/interviews/{iid}', response_model=InterviewOut, tags=['面试'], summary='获取并恢复面试', responses=error_docs(404))
 def get_session(iid: str):
     with Session() as db: return snapshot(db,get_interview(db,iid))
-@app.post('/api/v1/interviews/{iid}/answers', response_model=InterviewOut)
+@app.post('/api/v1/interviews/{iid}/answers', response_model=InterviewOut, tags=['面试'], summary='提交文字或确认后的语音回答', description='新回答使用新 request_id；模型失败或网络中断后以同一 request_id 和完全相同请求重试。语音回答需传 transcription_id。', responses=error_docs(404,409,422,503))
 def answer(iid: str, body: AnswerIn):
     if not body.text.strip(): fail(422,'invalid_input','回答不能为空')
     with Session() as db:
@@ -194,7 +203,7 @@ def generate_report(iid):
         return report_view(report)
 def report_view(report):
     return {'status':report.status,'report':json.loads(report.data) if report.data else None,'error':report.error,'rubric_version':report.version}
-@app.post('/api/v1/interviews/{iid}/finish', response_model=ReportOut)
+@app.post('/api/v1/interviews/{iid}/finish', response_model=ReportOut, tags=['面试'], summary='结束面试并同步生成报告', description='已完成且报告就绪时返回已有报告。没有回答无法生成报告。', responses=error_docs(404,409,503))
 def finish(iid: str):
     with Session() as db:
         lock_db(db); i=get_interview(db,iid)
@@ -203,13 +212,13 @@ def finish(iid: str):
         if not db.get(Report,iid): db.add(Report(interview_id=iid,status='pending',version=rubrics['version']))
         db.commit()
     return generate_report(iid)
-@app.get('/api/v1/interviews/{iid}/report', response_model=ReportOut)
+@app.get('/api/v1/interviews/{iid}/report', response_model=ReportOut, tags=['报告'], summary='查询报告', description='返回 pending、generating、ready 或 failed；语音观察是声学统计和未经验证的模型标签。', responses=error_docs(404))
 def get_report(iid: str):
     with Session() as db:
         get_interview(db,iid); r=db.get(Report,iid)
         if not r: fail(404,'report_not_found','面试尚未结束')
         return report_view(r)
-@app.post('/api/v1/interviews/{iid}/report/retry', response_model=ReportOut)
+@app.post('/api/v1/interviews/{iid}/report/retry', response_model=ReportOut, tags=['报告'], summary='重试失败报告', responses=error_docs(404,409,503))
 def retry(iid: str):
     with Session() as db:
         get_interview(db,iid); report=db.get(Report,iid)
@@ -217,21 +226,21 @@ def retry(iid: str):
         if report.status!='failed': fail(409,'invalid_state','仅失败报告可以重试')
     return generate_report(iid)
 
-@app.get('/api/v1/knowledge/search')
-def search_knowledge(role_id: str, q: str, limit: int=3):
+@app.get('/api/v1/knowledge/search', response_model=list[KnowledgeOut], tags=['知识库'], summary='按岗位检索资料', description='role_id 为 cpp 或 web；q 为查询文本，limit 为 1–10；无匹配返回空列表。', responses=error_docs(422))
+def search_knowledge(role_id: str = Query(..., description='岗位 ID', examples=['cpp']), q: str = Query(..., description='检索词', examples=['vector 扩容']), limit: int=3):
     if role_id not in ('cpp','web') or not q.strip() or not 1 <= limit <= 10:
         fail(422,'invalid_input','岗位、查询或数量无效')
     return knowledge.search(role_id,q,limit)
 
-@app.get('/api/v1/growth')
-def growth(role_id: str):
+@app.get('/api/v1/growth', response_model=GrowthOut, tags=['成长'], summary='查询岗位成长记录', description='仅包含已有报告；不同评分标准版本不应直接比较。', responses=error_docs(404,422))
+def growth(role_id: str = Query(..., description='岗位 ID', examples=['cpp'])):
     with Session() as db:
         if not db.get(Role,role_id): fail(404,'role_not_found','岗位不存在')
         rows=db.execute(select(Interview,Report).join(Report,Report.interview_id==Interview.id).where(Interview.role_id==role_id,Report.status=='ready').order_by(Interview.finished_at,Interview.id)).all()
         return {'role_id':role_id,'points':[{'interview_id':i.id,'finished_at':i.finished_at.isoformat() if i.finished_at else None,'rubric_version':r.version,'overall_score':json.loads(r.data)['overall_score'],'dimensions':{k:json.loads(r.data)[k]['score'] for k in ('technical_correctness','depth','logic','relevance','expression')}} for i,r in rows]}
 
-@app.post('/api/v1/interviews/{iid}/transcriptions', status_code=201, response_model=TranscriptionOut)
-async def create_transcription(iid: str, question_id: str = Form(...), audio: UploadFile = File(...)):
+@app.post('/api/v1/interviews/{iid}/transcriptions', status_code=201, response_model=TranscriptionOut, tags=['语音'], summary='本地转写并返回待确认文本', description='上传 16 位 PCM WAV；音频仅临时处理，不发送给 DeepSeek。返回的文本需用户确认后提交 answers。', responses=error_docs(404,409,413,422,503))
+async def create_transcription(iid: str, question_id: str = Form(..., description='当前主问题 ID', examples=['cpp-01']), audio: UploadFile = File(..., description='16 位 PCM WAV，最长 120 秒、最大 24 MiB')):
     # 先校验会话，再读取上传；audio.close() 释放框架可能使用的临时文件。
     with Session() as db:
         interview=get_interview(db,iid)

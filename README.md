@@ -1,6 +1,6 @@
 # Interview Pilot
 
-面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、本地中文语音转写与确认、基于证据的评估报告、面试历史、成长数据及本地知识检索。情感识别、语音清晰度评判和前端界面尚未实现。
+面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、本地中文语音转写与确认、基于证据的评估报告、面试历史、成长数据及本地知识检索。SenseVoice 情绪标签作为未经校准的模型原始输出保留，不作为真实情绪或自信结论；语音清晰度评判和前端界面尚未实现。
 
 ## 环境与配置
 
@@ -63,7 +63,7 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 1. 启动服务，使用 `/docs` 创建面试并记下会话 ID 和 `current_question_id`。本机 NixOS 可在另一个终端用 `pw-record --rate 16000 --channels 1 --format s16 /tmp/interview-answer.wav` 录音，结束时按 Ctrl+C；也可使用其他工具录制上述格式。麦克风录音尚需你自己验证。
 2. 在 `POST /api/v1/interviews/{iid}/transcriptions` 填入当前 `question_id` 并上传 WAV，查看返回的文字、转写 ID 和统计。此时不会自动提交回答。
 3. 确认或修改转写后，在 `POST /api/v1/interviews/{iid}/answers` 的请求体填写 `question_id`、新的 `request_id`、确认后的 `text` 和 `transcription_id`。同一转写只能关联一次回答；模型出错时用同一请求 ID 和相同内容重试。
-4. 结束面试并查询报告，查看 `voice_observations`：包含录音时长、固定阈值估算的非静音与停顿、削波比例，以及确认文本的每分钟汉字数。噪声会干扰阈值结果，汉字速率按整段时长计算并包含停顿；清晰度和情绪均标记不可评估，不推断自信程度。
+4. 结束面试并查询报告，查看 `voice_observations`：包含录音时长、固定阈值估算的非静音与停顿、削波比例，以及确认文本的每分钟汉字数。噪声会干扰阈值结果，汉字速率按整段时长计算并包含停顿；清晰度、情绪和自信度均标记不可评估；`emotion.raw_label` 仅保留模型原始输出，不代表真实情绪，也不推断自信程度。
 
 公开样本的本机模型对比和限制见 [004 语音评估记录](evidence/verification/004-voice-benchmark.md)。
 
@@ -78,7 +78,7 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 5. `GET /api/v1/interviews/{iid}/report` 查看报告；失败时可调用 `POST /api/v1/interviews/{iid}/report/retry`。`GET /api/v1/interviews/{iid}` 恢复会话，`GET /api/v1/interviews?role_id=cpp` 查看历史，`GET /api/v1/growth?role_id=cpp` 查看按标准版本标注的成长分数。
 6. `GET /api/v1/knowledge/search?role_id=cpp&q=vector%20迭代器` 可查看检索片段、来源及得分。无匹配时返回空列表。
 
-健康检查：`GET /api/v1/health`。错误以 `error.code` 和 `error.message` 返回。面试题来自题库；本地检索辅助候选题选择及追问，消息记录使用的知识片段。报告保留检索证据及对应学习资料列表；资料是候选学习资源，不代表逐项建议已经人工验证。
+健康检查：`GET /api/v1/health`。错误以 `error.code` 和 `error.message` 返回。接口分类、请求示例、重试约定与真人语音/真实模型联调步骤见 [API 对接说明](docs/architecture/005-api-reference.md)，前端页面及浏览器录音转换方案见 [待确认的前端建议](docs/architecture/005-frontend-plan.md)。面试题来自题库；本地检索辅助候选题选择及追问，消息记录使用的知识片段。报告保留检索证据及对应学习资料列表；资料是候选学习资源，不代表逐项建议已经人工验证。
 
 ## 知识库与代码
 
@@ -94,4 +94,4 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 本版仅面向本机单用户、单进程，未实现认证、可靠任务队列或多进程故障恢复。题库和知识摘要需要人工审核；报告只校验证据 ID，不能证明结论正确；评分版本不同时不应直接比较成长曲线。真实模型已用合成回答进行少量验证，但不代表所有问题、模型输出和网络环境均可靠。
 
-已在单个公开中文样本验证本地识别和报告数据流；不同口音、噪声、专业术语、其他设备和完整真人面试仍需人工验收。清晰度、情绪和自信度不作确定性评判。
+已用少量公开中文样本检查模型原始情绪标签；样本少且标签体系不同，不能证明准确率，详见 [情绪标签试验](evidence/verification/005-emotion-validation.md)。不同口音、噪声、专业术语、其他设备和完整真人面试仍需人工验收。清晰度、情绪和自信度不作确定性评判。

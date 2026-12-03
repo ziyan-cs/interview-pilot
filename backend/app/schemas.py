@@ -1,8 +1,10 @@
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 class CreateInterview(BaseModel):
+    model_config = ConfigDict(json_schema_extra={'examples':[{'role_id':'cpp'}]})
     role_id: str = Field(min_length=1, max_length=100)
 class AnswerIn(BaseModel):
+    model_config = ConfigDict(json_schema_extra={'examples':[{'request_id':'answer-001','question_id':'cpp-01','text':'RAII 将资源所有权绑定到对象生命周期。'}, {'request_id':'voice-001','question_id':'cpp-01','text':'这是确认后的转写文字。','transcription_id':'转写接口返回的 ID'}]})
     request_id: str = Field(min_length=1, max_length=100)
     question_id: str = Field(min_length=1, max_length=100)
     text: str = Field(min_length=1, max_length=10000)
@@ -50,6 +52,7 @@ class InterviewOut(BaseModel):
     current_question_id: str | None
     messages: list[MessageOut]
 class ReportOut(BaseModel):
+    model_config = ConfigDict(json_schema_extra={'examples':[{'status':'ready','report':{'overall_score':75.0,'voice_observations':[{'message_id':'回答消息 ID','emotion':{'status':'unavailable','raw_label':'<|NEUTRAL|>','model':'SenseVoiceSmall INT8'},'clarity':{'status':'unavailable'},'confidence':{'status':'unavailable'}}],'notice':'仅供学习参考'},'error':None,'rubric_version':'2.0'}]})
     status: str
     report: dict | None
     error: str | None
@@ -62,8 +65,30 @@ class HistoryOut(BaseModel):
     report_status: str | None
 
 class TranscriptionOut(BaseModel):
+    model_config = ConfigDict(json_schema_extra={'examples':[{'id':'转写 ID','question_id':'cpp-01','text':'识别出的文字，请先确认。','metrics':{'duration_seconds':5.0,'emotion':{'status':'unavailable','model':'SenseVoiceSmall INT8','raw_label':'<|NEUTRAL|>'},'clarity':{'status':'unavailable'},'confidence':{'status':'unavailable'}},'requires_confirmation':True}]})
     id: str
     question_id: str
     text: str
-    metrics: dict
-    requires_confirmation: bool
+    metrics: dict = Field(description='音量、停顿等声学统计；emotion 包含未经校准的模型原始标签，非真实情绪结论')
+    requires_confirmation: bool = Field(description='预览必须经用户确认或修改后提交')
+
+class KnowledgeOut(BaseModel):
+    id: str
+    role_id: str
+    title: str
+    tags: list[str]
+    content: str
+    source_type: str
+    source: str
+    score: float
+
+class GrowthPoint(BaseModel):
+    interview_id: str
+    finished_at: str | None
+    rubric_version: str
+    overall_score: float
+    dimensions: dict[str, int]
+
+class GrowthOut(BaseModel):
+    role_id: str
+    points: list[GrowthPoint]

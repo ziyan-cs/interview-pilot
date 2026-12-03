@@ -58,7 +58,8 @@ def decode_wav(data):
              'clipped_sample_fraction':round(float(np.mean(np.abs(original) >= 0.99)),4),
              'method':'30 毫秒帧 RMS 阈值 0.01，区间内低于阈值至少 0.5 秒计为停顿；噪声会影响结果',
              'clarity':{'status':'unavailable','reason':'音量及削波不能证明语音清晰度'},
-             'emotion':{'status':'unavailable','reason':'情绪识别准确性尚未经过带标注样本验证'}}
+             'confidence':{'status':'unavailable','reason':'无法从单次语音可靠推断自信程度'},
+             'emotion':{'status':'unavailable','reason':'原始模型标签未经充分验证，不能作为实际情绪判断'}}
     if rate != 16000:
         target = int(round(len(mono) * 16000 / rate))
         mono = np.interp(np.arange(target, dtype=np.float64) * rate / 16000, np.arange(len(mono)), mono).astype(np.float32)
@@ -79,7 +80,10 @@ def transcribe(data):
             stream = _model.create_stream()
             stream.accept_waveform(16000, samples)
             _model.decode_stream(stream)
-            text = stream.result.text.strip()
+            result = stream.result
+            text = result.text.strip()
+            raw_emotion = getattr(result, 'emotion', None)
+            metrics['emotion'].update({'model':'SenseVoiceSmall INT8', 'raw_label':str(raw_emotion) if raw_emotion else None, 'interpretation':'仅为模型输出，不能用于推断真实情绪或自信程度'})
     except VoiceError: raise
     except (ImportError, OSError, RuntimeError) as exc:
         raise VoiceUnavailable('本地语音识别引擎不可用，请检查依赖和模型文件') from exc
