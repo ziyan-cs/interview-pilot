@@ -1,0 +1,188 @@
+import json
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy import select, text
+from app import config, llm
+from app.database import Base, Session, engine
+from app.models import Role, Question, Interview, Message, Report, now
+from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut
+
+ROOT = Path(__file__).resolve().parent.parent
+rubrics = json.loads((ROOT/'data/rubrics.json').read_text())
+
+def uid(): return uuid.uuid4().hex
+def load_data():
+    with Session.begin() as db:
+        for filename, model in [('roles.json',Role),('questions.json',Question)]:
+            for row in json.loads((ROOT/'data'/filename).read_text()):
+                if model is Role: row['skills'] = json.dumps(row['skills'], ensure_ascii=False)
+                if not db.get(model, row['id']): db.add(model(**row))
+            db.flush()
+@asynccontextmanager
+async def lifespan(app):
+    from alembic import command
+    from alembic.config import Config
+    migration = Config(str(ROOT / "alembic.ini"))
+    migration.set_main_option("script_location", str(ROOT / "migrations"))
+    command.upgrade(migration, "head")
+    load_data()
+    # 单进程部署：重启后释放上次中断的生成，已保存的回答仍可重试。
+    with Session.begin() as db:
+        for item in db.scalars(select(Interview).where(Interview.pending_request != None)):
+            item.pending_request = None
+        for report in db.scalars(select(Report).where(Report.status == 'generating')):
+            report.status, report.error = 'failed', '服务重启中断生成，请重试'
+    yield
+app = FastAPI(title='Interview Pilot', lifespan=lifespan)
+class Problem(Exception):
+    def __init__(self, status, code, message): self.status,self.code,self.message=status,code,message
+@app.exception_handler(Problem)
+def problem_handler(request: Request, exc: Problem):
+    return JSONResponse(status_code=exc.status, content={'error':{'code':exc.code,'message':exc.message}})
+@app.exception_handler(RequestValidationError)
+def validation_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(status_code=422, content={'error':{'code':'invalid_input','message':'请求参数不合法','details':json.loads(json.dumps(exc.errors(), default=str))}})
+def fail(status, code, message): raise Problem(status,code,message)
+def get_interview(db, iid):
+    item = db.get(Interview,iid)
+    if not item: fail(404,'not_found','面试不存在')
+    return item
+def ordered_messages(db, iid):
+    return list(db.scalars(select(Message).where(Message.interview_id==iid).order_by(Message.created_at, Message.id)))
+def message_dict(m):
+    return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'created_at':m.created_at.isoformat()}
+def snapshot(db, interview):
+    messages = ordered_messages(db, interview.id)
+    return {'id':interview.id,'role_id':interview.role_id,'status':interview.status,'completed_questions':min(interview.question_index,4),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < 4 else None,'messages':[message_dict(m) for m in messages]}
+def lock_db(db): db.execute(text('BEGIN IMMEDIATE'))
+def add_question(db, interview):
+    q = db.get(Question,json.loads(interview.question_ids)[interview.question_index])
+    db.add(Message(id=uid(), interview_id=interview.id,question_id=q.id,speaker='assistant',text=q.content))
+def prompt(name): return (ROOT/'app/prompts'/name).read_text()
+
+@app.get('/api/v1/health')
+def health(): return {'status':'ok'}
+@app.get('/api/v1/roles', response_model=list[RoleOut])
+def roles():
+    with Session() as db:
+        return [{'id':r.id,'name':r.name,'description':r.description,'skills':json.loads(r.skills),'rubric':r.rubric} for r in db.scalars(select(Role).order_by(Role.id))]
+@app.post('/api/v1/interviews', status_code=201, response_model=InterviewOut)
+def create(body: CreateInterview):
+    with Session.begin() as db:
+        if not db.get(Role,body.role_id): fail(404,'role_not_found','岗位不存在')
+        ids=[]
+        for category in config.CATEGORIES:
+            q = db.scalar(select(Question).where(Question.role_id==body.role_id,Question.category==category).order_by(Question.id))
+            if not q: fail(503,'question_missing','岗位题库不完整')
+            ids.append(q.id)
+        interview=Interview(id=uid(),role_id=body.role_id,question_ids=json.dumps(ids),status='active',question_index=0,followups=0)
+        db.add(interview); db.flush(); add_question(db, interview); db.flush()
+        return snapshot(db,interview)
+@app.get('/api/v1/interviews', response_model=list[HistoryOut])
+def history(role_id: str | None=None, limit: int=50, offset: int=0):
+    if not 1 <= limit <= 100 or offset < 0: fail(422,'invalid_input','分页参数无效')
+    with Session() as db:
+        query=select(Interview).order_by(Interview.created_at.desc()).limit(limit).offset(offset)
+        if role_id: query=query.where(Interview.role_id==role_id)
+        return [{'id':i.id,'role_id':i.role_id,'status':i.status,'created_at':i.created_at.isoformat(),'report_status':(db.get(Report,i.id).status if db.get(Report,i.id) else None)} for i in db.scalars(query)]
+@app.get('/api/v1/interviews/{iid}', response_model=InterviewOut)
+def get_session(iid: str):
+    with Session() as db: return snapshot(db,get_interview(db,iid))
+@app.post('/api/v1/interviews/{iid}/answers', response_model=InterviewOut)
+def answer(iid: str, body: AnswerIn):
+    if not body.text.strip(): fail(422,'invalid_input','回答不能为空')
+    with Session() as db:
+        lock_db(db)
+        interview=get_interview(db,iid)
+        existing=db.scalar(select(Message).where(Message.interview_id==iid,Message.request_id==body.request_id))
+        if existing and (existing.text != body.text or existing.question_id != body.question_id): fail(409,'request_conflict','请求 ID 已用于其他回答')
+        if existing and existing.result:
+            result=json.loads(existing.result); db.rollback(); return result
+        if interview.status != 'active': fail(409,'session_completed','面试已结束')
+        if interview.pending_request: fail(409,'generation_in_progress','会话正在处理回答')
+        if json.loads(interview.question_ids)[interview.question_index] != body.question_id: fail(409,'question_conflict','不是当前题目')
+        if not existing:
+            existing=Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='student',text=body.text,request_id=body.request_id)
+            db.add(existing)
+        interview.pending_request=body.request_id
+        db.commit()
+        q=db.get(Question,body.question_id); role=db.get(Role,interview.role_id)
+        payload={'role':role.name,'question':q.content,'evaluation_points':q.evaluation,'conversation':[{'speaker':m.speaker,'text':m.text} for m in ordered_messages(db,iid) if m.question_id==q.id]}
+        db.close()
+    try:
+        advice=llm.generate(prompt('interviewer.md'),payload,Advice)
+        if advice.action=='followup' and not advice.followup.strip(): raise llm.ModelError('模型未提供有效追问')
+    except llm.ModelError as exc:
+        with Session.begin() as db:
+            i=get_interview(db,iid); i.pending_request=None
+        fail(503,'model_error',str(exc))
+    with Session() as db:
+        lock_db(db); i=get_interview(db,iid)
+        # 后端控制追问上限和题目推进，模型只提出建议。
+        if advice.action=='followup' and i.followups < config.MAX_FOLLOWUPS:
+            i.followups+=1
+            db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.followup))
+        else:
+            i.question_index+=1; i.followups=0
+            if i.question_index < len(config.CATEGORIES): add_question(db,i)
+            else: i.status='completed'; i.finished_at=now(); db.add(Report(interview_id=iid,status='pending',version=rubrics['version']))
+        i.pending_request=None; db.flush()
+        result=snapshot(db,i)
+        saved=db.scalar(select(Message).where(Message.interview_id==iid,Message.request_id==body.request_id)); saved.result=json.dumps(result,ensure_ascii=False)
+        db.commit(); return result
+
+def generate_report(iid):
+    with Session() as db:
+        lock_db(db); i=get_interview(db,iid); report=db.get(Report,iid)
+        if report.status=='ready': db.rollback(); return report_view(report)
+        if report.status=='generating': fail(409,'generation_in_progress','报告正在生成')
+        msgs=[m for m in ordered_messages(db,iid) if m.speaker=='student']
+        if not msgs:
+            report.status='failed'; report.error='没有学生回答，无法生成评估'; db.commit(); fail(409,'no_answers','没有学生回答，无法生成评估')
+        role=db.get(Role,i.role_id)
+        all_msgs=ordered_messages(db,iid)
+        payload={'role':role.name,'rubric':role.rubric,'messages':[message_dict(m) for m in all_msgs]}
+        ids={m.id for m in msgs}; answered={m.question_id for m in msgs}; questions=json.loads(i.question_ids)
+        report.status='generating'; report.error=None; db.commit()
+    try:
+        evaluation=llm.generate(prompt('evaluator.md'),payload,Evaluation)
+        for name in rubrics['weights']:
+            if not set(getattr(evaluation,name).evidence_ids).issubset(ids): raise llm.ModelError('报告引用了不存在的学生回答')
+        data=evaluation.model_dump(); data['overall_score']=round(sum(data[k]['score']*v for k,v in rubrics['weights'].items()),2)
+        data['rubric_version']=rubrics['version']; data['weights']=rubrics['weights']; data['unanswered_question_ids']=[q for q in questions if q not in answered]
+        data['notice']='本报告仅供学习参考，不代表招聘录用结论；未回答题目未评估。'
+    except llm.ModelError as exc:
+        with Session.begin() as db:
+            report=db.get(Report,iid); report.status='failed'; report.error=str(exc)
+        fail(503,'model_error',str(exc))
+    with Session.begin() as db:
+        report=db.get(Report,iid); report.status='ready'; report.data=json.dumps(data,ensure_ascii=False); report.error=None
+        return report_view(report)
+def report_view(report):
+    return {'status':report.status,'report':json.loads(report.data) if report.data else None,'error':report.error,'rubric_version':report.version}
+@app.post('/api/v1/interviews/{iid}/finish', response_model=ReportOut)
+def finish(iid: str):
+    with Session() as db:
+        lock_db(db); i=get_interview(db,iid)
+        if i.pending_request: fail(409,'generation_in_progress','回答正在处理')
+        if i.status=='active': i.status='completed'; i.finished_at=now()
+        if not db.get(Report,iid): db.add(Report(interview_id=iid,status='pending',version=rubrics['version']))
+        db.commit()
+    return generate_report(iid)
+@app.get('/api/v1/interviews/{iid}/report', response_model=ReportOut)
+def get_report(iid: str):
+    with Session() as db:
+        get_interview(db,iid); r=db.get(Report,iid)
+        if not r: fail(404,'report_not_found','面试尚未结束')
+        return report_view(r)
+@app.post('/api/v1/interviews/{iid}/report/retry', response_model=ReportOut)
+def retry(iid: str):
+    with Session() as db:
+        get_interview(db,iid); report=db.get(Report,iid)
+        if not report: fail(404,'report_not_found','报告不存在')
+        if report.status!='failed': fail(409,'invalid_state','仅失败报告可以重试')
+    return generate_report(iid)

@@ -1,0 +1,178 @@
+[
+  {
+    "id": "cpp-01",
+    "role_id": "cpp",
+    "category": "technical",
+    "content": "解释 RAII 如何管理资源，并说明异常发生时的行为。",
+    "points": "资源生命周期；异常安全",
+    "difficulty": "基础",
+    "evaluation": "结合构造、析构和智能指针讨论所有权。",
+    "reference": "结合构造、析构和智能指针讨论所有权。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-02",
+    "role_id": "cpp",
+    "category": "technical",
+    "content": "解释 vector 扩容时迭代器和引用可能发生什么。",
+    "points": "内存与容器",
+    "difficulty": "基础",
+    "evaluation": "说明重分配及失效边界。",
+    "reference": "说明重分配及失效边界。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-03",
+    "role_id": "cpp",
+    "category": "technical",
+    "content": "互斥锁和原子变量解决的问题有什么不同？",
+    "points": "并发",
+    "difficulty": "基础",
+    "evaluation": "说明数据竞争、同步与适用场景。",
+    "reference": "说明数据竞争、同步与适用场景。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-04",
+    "role_id": "cpp",
+    "category": "technical",
+    "content": "TCP 中粘包产生的原因是什么，应用层如何处理？",
+    "points": "网络协议",
+    "difficulty": "基础",
+    "evaluation": "说明字节流与消息边界、长度或分隔符。",
+    "reference": "说明字节流与消息边界、长度或分隔符。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-05",
+    "role_id": "cpp",
+    "category": "project",
+    "content": "请选一个你熟悉的项目，介绍其中你负责的部分；如果没有项目，可结合课程练习说明。",
+    "points": "项目实践",
+    "difficulty": "中等",
+    "evaluation": "关注个人贡献、约束和验证，不假设经历。",
+    "reference": "关注个人贡献、约束和验证，不假设经历。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-06",
+    "role_id": "cpp",
+    "category": "project",
+    "content": "请结合自己做过的项目或练习，说明你如何排查一个问题；没有经历时可说说你会怎么做。",
+    "points": "问题定位",
+    "difficulty": "中等",
+    "evaluation": "关注证据、步骤和复盘。",
+    "reference": "关注证据、步骤和复盘。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-07",
+    "role_id": "cpp",
+    "category": "scenario",
+    "content": "一个服务的内存持续增长，你会如何定位和验证？",
+    "points": "Linux 排障",
+    "difficulty": "中等",
+    "evaluation": "讨论指标、复现、工具与验证。",
+    "reference": "讨论指标、复现、工具与验证。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "cpp-08",
+    "role_id": "cpp",
+    "category": "behavioral",
+    "content": "团队对技术方案有分歧时，你会如何推动达成一致？",
+    "points": "沟通协作",
+    "difficulty": "中等",
+    "evaluation": "允许多种合理策略，关注倾听、权衡和行动。",
+    "reference": "允许多种合理策略，关注倾听、权衡和行动。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-01",
+    "role_id": "web",
+    "category": "technical",
+    "content": "解释 JavaScript 事件循环中微任务和宏任务的执行顺序。",
+    "points": "事件循环",
+    "difficulty": "基础",
+    "evaluation": "结合调用栈、任务队列举例。",
+    "reference": "结合调用栈、任务队列举例。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-02",
+    "role_id": "web",
+    "category": "technical",
+    "content": "浏览器从输入 URL 到显示页面经历哪些关键步骤？",
+    "points": "浏览器与网络",
+    "difficulty": "基础",
+    "evaluation": "说明解析、请求、渲染及关键依赖。",
+    "reference": "说明解析、请求、渲染及关键依赖。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-03",
+    "role_id": "web",
+    "category": "technical",
+    "content": "React 中 state 更新后，组件如何重新渲染？",
+    "points": "React",
+    "difficulty": "基础",
+    "evaluation": "讨论状态更新、渲染和提交。",
+    "reference": "讨论状态更新、渲染和提交。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-04",
+    "role_id": "web",
+    "category": "technical",
+    "content": "TypeScript 的类型检查能否替代运行时数据校验？为什么？",
+    "points": "类型系统",
+    "difficulty": "基础",
+    "evaluation": "区分编译时和运行时边界。",
+    "reference": "区分编译时和运行时边界。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-05",
+    "role_id": "web",
+    "category": "project",
+    "content": "请选一个你熟悉的项目或课程练习，说明你负责的界面及实现权衡；没有经历可描述思路。",
+    "points": "项目实践",
+    "difficulty": "中等",
+    "evaluation": "关注个人贡献、决策和验证。",
+    "reference": "关注个人贡献、决策和验证。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-06",
+    "role_id": "web",
+    "category": "project",
+    "content": "请结合项目或练习说明如何定位一个前端问题；没有经历时可以说明你的排查思路。",
+    "points": "问题定位",
+    "difficulty": "中等",
+    "evaluation": "关注证据、步骤和复盘。",
+    "reference": "关注证据、步骤和复盘。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-07",
+    "role_id": "web",
+    "category": "scenario",
+    "content": "页面首屏加载缓慢，你会如何测量、定位并优化？",
+    "points": "性能优化",
+    "difficulty": "中等",
+    "evaluation": "讨论性能指标、网络、资源与验证。",
+    "reference": "讨论性能指标、网络、资源与验证。",
+    "review_status": "待人工审核"
+  },
+  {
+    "id": "web-08",
+    "role_id": "web",
+    "category": "behavioral",
+    "content": "需求临时变化且时间紧张，你会如何与团队沟通并调整工作？",
+    "points": "沟通协作",
+    "difficulty": "中等",
+    "evaluation": "允许多种合理策略，关注优先级和沟通。",
+    "reference": "允许多种合理策略，关注优先级和沟通。",
+    "review_status": "待人工审核"
+  }
+]

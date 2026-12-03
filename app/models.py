@@ -1,0 +1,53 @@
+from datetime import datetime, timezone
+from sqlalchemy import String, Text, Integer, ForeignKey, UniqueConstraint, DateTime
+from sqlalchemy.orm import Mapped, mapped_column
+from app.database import Base
+
+def now(): return datetime.now(timezone.utc)
+class Role(Base):
+    __tablename__ = 'roles'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str]
+    description: Mapped[str]
+    skills: Mapped[str] = mapped_column(Text)
+    rubric: Mapped[str] = mapped_column(Text)
+class Question(Base):
+    __tablename__ = 'questions'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    role_id: Mapped[str] = mapped_column(ForeignKey('roles.id'))
+    category: Mapped[str]
+    content: Mapped[str] = mapped_column(Text)
+    points: Mapped[str]
+    difficulty: Mapped[str]
+    evaluation: Mapped[str] = mapped_column(Text)
+    reference: Mapped[str] = mapped_column(Text)
+    review_status: Mapped[str]
+class Interview(Base):
+    __tablename__ = 'interviews'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    role_id: Mapped[str] = mapped_column(ForeignKey('roles.id'))
+    status: Mapped[str] = mapped_column(default='active')
+    question_ids: Mapped[str] = mapped_column(Text)
+    question_index: Mapped[int] = mapped_column(default=0)
+    followups: Mapped[int] = mapped_column(default=0)
+    pending_request: Mapped[str | None] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+class Message(Base):
+    __tablename__ = 'messages'
+    __table_args__ = (UniqueConstraint('interview_id', 'request_id'),)
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    interview_id: Mapped[str] = mapped_column(ForeignKey('interviews.id'))
+    question_id: Mapped[str] = mapped_column(ForeignKey('questions.id'))
+    speaker: Mapped[str]
+    text: Mapped[str] = mapped_column(Text)
+    request_id: Mapped[str | None] = mapped_column(nullable=True)
+    result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+class Report(Base):
+    __tablename__ = 'reports'
+    interview_id: Mapped[str] = mapped_column(ForeignKey('interviews.id'), primary_key=True)
+    status: Mapped[str]
+    data: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(nullable=True)
+    version: Mapped[str]

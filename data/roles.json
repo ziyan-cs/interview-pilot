@@ -1,0 +1,1 @@
+[{"id":"cpp","name":"C++ 后端开发工程师","description":"使用 C++ 开发 Linux 服务端","skills":["C++","STL","Linux","网络","并发"],"rubric":"关注资源管理、并发安全和系统设计"},{"id":"web","name":"Web 前端开发工程师","description":"开发可靠的 Web 用户界面","skills":["HTML/CSS","JavaScript","TypeScript","React","浏览器"],"rubric":"关注浏览器原理、工程实践和用户体验"}]
