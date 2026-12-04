@@ -33,6 +33,7 @@ def test_evidence_and_growth(client,monkeypatch):
     assert any(m['knowledge'] for m in messages if m['speaker']=='student')
     report=client.post('/api/v1/interviews/'+iid+'/finish').json()['report']
     assert payloads[-1]['knowledge'] and report['knowledge_evidence'] and report['learning_resources']
+    assert {item['id'] for item in payloads[-1]['knowledge']} == {item['id'] for item in report['knowledge_evidence']}
     growth=client.get('/api/v1/growth',params={'role_id':'cpp'}).json()
     point=next(p for p in growth['points'] if p['interview_id']==iid)
     assert point['overall_score']==70 and point['rubric_version']=='2.0'
@@ -55,3 +56,11 @@ def test_seed_update_and_removed_question_history(client,monkeypatch,tmp_path):
         assert client.get('/api/v1/interviews/'+s['id']).status_code==200
         assert submit(client,s,1).status_code==200
     main.load_data()
+
+
+def test_builtin_items_are_real_and_role_scoped(client):
+    for role in ('cpp','web'):
+        items=client.get('/api/v1/knowledge/items',params={'role_id':role})
+        assert items.status_code==200 and items.json()
+        assert all(item['role_id']==role and item['content'] and item['source'] for item in items.json())
+    assert client.get('/api/v1/knowledge/items',params={'role_id':'invalid'}).status_code==422

@@ -4,8 +4,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Main } from '@/components/layout/main'
 import { type Report as ReportResult, type Session, request } from './api'
+import { type History } from './dashboard'
 import { roles } from './demo-data'
+import { ReportsTable } from './reports-table'
 import { PilotHeader } from './shared'
+import { allHistory } from './statistics'
 
 const names = {
   technical_correctness: '技术正确性',
@@ -20,11 +23,21 @@ export function Report() {
   const [session, setSession] = useState<Session | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [history, setHistory] = useState<History[]>([])
+  const [revision, setRevision] = useState(0)
   useEffect(() => {
     let live = true
     setResult(null)
     setSession(null)
-    setError('')
+    if (!iid) {
+      void allHistory()
+        .then((rows) => {
+          if (live) setHistory(rows.filter((row) => row.status !== 'active'))
+        })
+        .catch(() => {
+          if (live) setError('无法加载报告列表。')
+        })
+    }
     if (iid) {
       void request<Session>(`/interviews/${encodeURIComponent(iid)}`)
         .then((x) => {
@@ -44,7 +57,7 @@ export function Report() {
     return () => {
       live = false
     }
-  }, [iid])
+  }, [iid, revision])
   async function retry() {
     if (!iid) return
     setBusy(true)
@@ -62,16 +75,37 @@ export function Report() {
       setBusy(false)
     }
   }
+  async function generate(row: History) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await request(
+        `/interviews/${encodeURIComponent(row.id)}/${row.report_status === 'failed' ? 'report/retry' : 'finish'}`,
+        { method: 'POST' }
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '生成失败')
+    } finally {
+      setBusy(false)
+      setRevision((n) => n + 1)
+    }
+  }
   const data = result?.report
   const groups = [...new Set(session?.messages.map((m) => m.question_id) || [])]
   const dimensions = Object.keys(names) as (keyof typeof names)[]
   return (
     <>
       <PilotHeader section='Reports' />
-      <Main className='max-w-4xl'>
+      <Main>
         <h1 className='text-2xl font-semibold'>Reports</h1>
         {!iid && (
-          <p className='mt-3 text-muted-foreground'>请从历史记录选择报告。</p>
+          <div className='mt-5'>
+            <ReportsTable
+              data={history}
+              onGenerate={(row) => void generate(row)}
+            />
+          </div>
         )}
         {error && (
           <p role='alert' className='text-destructive'>

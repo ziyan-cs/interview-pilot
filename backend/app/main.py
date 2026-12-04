@@ -180,7 +180,7 @@ def history(role_id: str | None=None, limit: int=50, offset: int=0, interviewer_
             report=db.get(Report,i.id)
             first=db.scalar(select(Message).where(Message.interview_id==i.id,Message.speaker=='assistant').order_by(Message.created_at,Message.id).limit(1))
             data=json.loads(report.data) if report and report.status=='ready' and report.data else {}
-            result.append({'id':i.id,'role_id':i.role_id,'status':i.status,'created_at':i.created_at.isoformat(),'report_status':report.status if report else None,'complete':i.question_index>=len(config.CATEGORIES),'topic':first.text if first else None,'overall_score':data.get('overall_score'),'interviewer_id':i.interviewer_id,'interviewer_name':json.loads(i.interviewer_snapshot).get('name') if i.interviewer_snapshot else None})
+            result.append({'id':i.id,'role_id':i.role_id,'status':i.status,'created_at':i.created_at.isoformat(),'report_status':report.status if report else None,'complete':i.question_index>=len(config.CATEGORIES),'topic':first.text if first else None,'overall_score':data.get('overall_score'),'interviewer_id':i.interviewer_id,'interviewer_name':json.loads(i.interviewer_snapshot).get('name') if i.interviewer_snapshot else None,'interviewer_avatar':json.loads(i.interviewer_snapshot).get('avatar') if i.interviewer_snapshot else None})
         return result
 @app.get('/api/v1/interviews/{iid}', response_model=InterviewOut, tags=['面试'], summary='获取并恢复面试', responses=error_docs(404))
 def get_session(iid: str):
@@ -300,6 +300,13 @@ def retry(iid: str):
         if report.status!='failed': fail(409,'invalid_state','仅失败报告可以重试')
     return generate_report(iid)
 
+@app.get('/api/v1/knowledge/items', response_model=list[KnowledgeOut], tags=['知识库'], summary='浏览内置岗位知识')
+def knowledge_items(role_id: str = Query(...)):
+    folder={'cpp':'cpp-backend','web':'web-frontend'}.get(role_id)
+    if not folder: fail(422,'invalid_input','岗位无效')
+    docs=json.loads((config.ROOT/'knowledge'/folder/'knowledge.json').read_text(encoding='utf-8'))
+    return [{**doc,'score':0} for doc in docs]
+
 @app.get('/api/v1/knowledge/search', response_model=list[KnowledgeOut], tags=['知识库'], summary='按岗位检索资料', description='role_id 为 cpp 或 web；q 为查询文本，limit 为 1–10；无匹配返回空列表。', responses=error_docs(422))
 def search_knowledge(role_id: str = Query(..., description='岗位 ID', examples=['cpp']), q: str = Query(..., description='检索词', examples=['vector 扩容']), limit: int=3):
     if role_id not in ('cpp','web') or not q.strip() or not 1 <= limit <= 10:
@@ -311,7 +318,7 @@ def growth(role_id: str = Query(..., description='岗位 ID', examples=['cpp']))
     with Session() as db:
         if not db.get(Role,role_id): fail(404,'role_not_found','岗位不存在')
         rows=db.execute(select(Interview,Report).join(Report,Report.interview_id==Interview.id).where(Interview.role_id==role_id,Report.status=='ready').order_by(Interview.finished_at,Interview.id)).all()
-        return {'role_id':role_id,'points':[{'interview_id':i.id,'finished_at':i.finished_at.isoformat() if i.finished_at else None,'rubric_version':r.version,'overall_score':json.loads(r.data)['overall_score'],'complete':i.question_index>=len(config.CATEGORIES),'comparison_key':comparison_key(i),'dimensions':{k:json.loads(r.data)[k]['score'] for k in ('technical_correctness','depth','logic','relevance','expression')}} for i,r in rows]}
+        return {'role_id':role_id,'points':[{'interview_id':i.id,'finished_at':i.finished_at.isoformat() if i.finished_at else None,'rubric_version':r.version,'overall_score':json.loads(r.data)['overall_score'],'complete':i.question_index>=len(config.CATEGORIES),'comparison_key':comparison_key(i),'dimensions':{k:json.loads(r.data)[k]['score'] for k in ('technical_correctness','depth','logic','relevance','expression')},'knowledge_gaps':json.loads(r.data).get('knowledge_gaps',[])} for i,r in rows]}
 
 @app.post('/api/v1/interviews/{iid}/transcriptions', status_code=201, response_model=TranscriptionOut, tags=['语音'], summary='本地转写并返回待确认文本', description='上传 16 位 PCM WAV；音频仅临时处理，不发送给 DeepSeek。返回的文本需用户确认后提交 answers。', responses=error_docs(404,409,413,422,503))
 async def create_transcription(iid: str, question_id: str = Form(..., description='当前主问题 ID', examples=['cpp-01']), audio: UploadFile = File(..., description='16 位 PCM WAV，最长 120 秒、最大 24 MiB')):

@@ -88,6 +88,7 @@ class HistoryOut(BaseModel):
     overall_score: float | None = None
     interviewer_id: str | None = None
     interviewer_name: str | None = None
+    interviewer_avatar: str | None = None
 
 class TranscriptionOut(BaseModel):
     model_config = ConfigDict(json_schema_extra={'examples':[{'id':'转写 ID','question_id':'cpp-01','text':'识别出的文字，请先确认。','metrics':{'duration_seconds':5.0,'emotion':{'status':'unavailable','model':'SenseVoiceSmall INT8','raw_label':'<|NEUTRAL|>'},'clarity':{'status':'unavailable'},'confidence':{'status':'unavailable'}},'requires_confirmation':True}]})
@@ -115,6 +116,7 @@ class GrowthPoint(BaseModel):
     complete: bool = False
     comparison_key: str | None = None
     dimensions: dict[str, int]
+    knowledge_gaps: list[str] = []
 
 class GrowthOut(BaseModel):
     role_id: str

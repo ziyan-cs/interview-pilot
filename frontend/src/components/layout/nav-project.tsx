@@ -57,9 +57,9 @@ export function NavProject() {
                 </Avatar>
                 <div className='grid flex-1 text-start text-sm leading-tight'>
                   <span className='truncate font-semibold'>
-                    Interview Pilot
+                    Local Workspace
                   </span>
-                  <span className='truncate text-xs'>面试领航员</span>
+                  <span className='truncate text-xs'>{status}</span>
                 </div>
                 <ChevronsUpDown className='ms-auto size-4' />
               </SidebarMenuButton>
@@ -77,9 +77,9 @@ export function NavProject() {
                   </Avatar>
                   <div className='grid flex-1 text-start text-sm leading-tight'>
                     <span className='truncate font-semibold'>
-                      Interview Pilot
+                      Local Workspace
                     </span>
-                    <span className='truncate text-xs'>面试领航员</span>
+                    <span className='truncate text-xs'>{status}</span>
                   </div>
                 </div>
               </DropdownMenuLabel>

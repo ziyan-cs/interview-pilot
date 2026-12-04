@@ -8,6 +8,13 @@ import {
   YAxis,
 } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Main } from '@/components/layout/main'
 import { request } from './api'
 import { type GrowthPoint } from './dashboard'
@@ -53,6 +60,20 @@ export function Growth() {
     highest = valid.length
       ? Math.max(...valid.map((p) => p.overall_score))
       : null
+  const dimensionNames: Record<string, string> = {
+    technical_correctness: '技术正确性',
+    depth: '回答深度',
+    logic: '逻辑结构',
+    relevance: '岗位相关性',
+    expression: '文字表达',
+  }
+  const gapCounts = new Map<string, number>()
+  for (const point of valid)
+    for (const gap of new Set(point.knowledge_gaps || []))
+      gapCounts.set(gap, (gapCounts.get(gap) || 0) + 1)
+  const recurringGaps = [...gapCounts]
+    .filter(([, count]) => count > 1)
+    .sort((a, b) => b[1] - a[1])
   return (
     <>
       <PilotHeader section='Growth' />
@@ -65,28 +86,34 @@ export function Growth() {
             </p>
           </div>
           <div className='flex gap-2'>
-            <select
-              aria-label='岗位'
-              className='rounded border bg-background p-2 text-sm'
+            <Select
               value={role}
-              onChange={(e) => setRole(e.target.value as RoleId)}
+              onValueChange={(value) => setRole(value as RoleId)}
             >
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label='时间范围'
-              className='rounded border bg-background p-2 text-sm'
-              value={days}
-              onChange={(e) => setDays(Number(e.target.value))}
+              <SelectTrigger aria-label='岗位' className='w-44'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {roles.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={String(days)}
+              onValueChange={(value) => setDays(Number(value))}
             >
-              <option value={0}>全部时间</option>
-              <option value={30}>最近 30 天</option>
-              <option value={90}>最近 90 天</option>
-            </select>
+              <SelectTrigger aria-label='时间范围' className='w-36'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='0'>全部时间</SelectItem>
+                <SelectItem value='30'>最近 30 天</SelectItem>
+                <SelectItem value='90'>最近 90 天</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
         {error && <p className='text-destructive'>{error}</p>}
@@ -137,6 +164,42 @@ export function Growth() {
                   ? '仅有一次完整评估，暂无可比趋势。'
                   : '暂无可比评估。'}
               </p>
+            )}
+          </CardContent>
+        </Card>
+        <Card className='mt-4'>
+          <CardHeader>
+            <CardTitle>能力维度</CardTitle>
+          </CardHeader>
+          <CardContent className='space-y-2'>
+            {latest ? (
+              Object.entries(dimensionNames).map(([key, label]) => (
+                <p key={key}>
+                  {label}：{latest.dimensions?.[key] ?? '—'} 分{' '}
+                  {previous?.dimensions?.[key] != null &&
+                  latest.dimensions?.[key] != null
+                    ? `（较上次 ${(latest.dimensions[key] - previous.dimensions[key]).toFixed(0)} 分）`
+                    : '（能力基线）'}
+                </p>
+              ))
+            ) : (
+              <p>暂无可比评估。</p>
+            )}
+          </CardContent>
+        </Card>
+        <Card className='mt-4'>
+          <CardHeader>
+            <CardTitle>持续出现的知识薄弱点</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {recurringGaps.length ? (
+              recurringGaps.map(([gap, count]) => (
+                <p key={gap}>
+                  {gap} · {count} 次
+                </p>
+              ))
+            ) : (
+              <p>暂无重复出现的明确记录。</p>
             )}
           </CardContent>
         </Card>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { ClipboardList, Award } from 'lucide-react'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -9,6 +11,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Main } from '@/components/layout/main'
 import { request } from './api'
@@ -23,6 +32,8 @@ export type GrowthPoint = {
   overall_score: number
   complete: boolean
   comparison_key?: string | null
+  dimensions?: Record<string, number>
+  knowledge_gaps?: string[]
 }
 export type History = {
   id: string
@@ -35,10 +46,11 @@ export type History = {
   overall_score: number | null
   interviewer_id?: string | null
   interviewer_name?: string | null
+  interviewer_avatar?: string | null
 }
 // 结构和布局沿用上游 dashboard/index.tsx；仅替换业务入口、卡片内容与真实数据。
 export function Dashboard() {
-  const [role, setRole] = useState<RoleId>('cpp')
+  const [role, setRole] = useState<RoleId | 'all'>('all')
   const [points, setPoints] = useState<GrowthPoint[]>([])
   const [history, setHistory] = useState<History[]>([])
   const [error, setError] = useState('')
@@ -51,12 +63,16 @@ export function Dashboard() {
     setHistory([])
     setPoints([])
     Promise.all([
-      request<{ points: GrowthPoint[] }>(`/growth?role_id=${role}`),
-      allHistory(role),
+      Promise.all(
+        (role === 'all' ? roles.map((r) => r.id) : [role]).map((id) =>
+          request<{ points: GrowthPoint[] }>(`/growth?role_id=${id}`)
+        )
+      ).then((results) => results.flatMap((result) => result.points)),
+      allHistory(role === 'all' ? undefined : role),
     ])
       .then(([g, h]) => {
         if (live) {
-          setPoints(g.points)
+          setPoints(g)
           setHistory(h)
         }
       })
@@ -75,7 +91,11 @@ export function Dashboard() {
   const previous = valid[valid.length - 2]
   const completeCount = history.filter((h) => h.complete).length
   const stats = [
-    ['累计面试', `${history.length}`, '当前岗位全部会话'],
+    [
+      '累计面试',
+      `${history.length}`,
+      role === 'all' ? '全部岗位会话' : '当前岗位全部会话',
+    ],
     [
       '完整面试完成率',
       history.length
@@ -105,20 +125,27 @@ export function Dashboard() {
         <div className='mb-2 flex items-center justify-between space-y-2'>
           <h1 className='text-2xl font-bold tracking-tight'>Dashboard</h1>
           <div className='flex items-center space-x-2'>
-            <select
-              aria-label='选择岗位'
-              className='h-9 rounded-md border bg-background px-3 text-sm'
+            <Select
               value={role}
-              onChange={(e) => setRole(e.target.value as RoleId)}
+              onValueChange={(value) => setRole(value as RoleId | 'all')}
             >
-              {roles.map((r) => (
-                <option value={r.id} key={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label='选择岗位' className='w-44'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='all'>全部岗位</SelectItem>
+                {roles.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button asChild>
-              <Link to='/interview' search={{ role, new: true }}>
+              <Link
+                to='/interview'
+                search={{ role: role === 'all' ? 'cpp' : role, new: true }}
+              >
                 New Interview
               </Link>
             </Button>
@@ -146,18 +173,7 @@ export function Dashboard() {
                   <CardTitle className='text-sm font-medium'>
                     {stats[0][0]}
                   </CardTitle>
-                  <svg
-                    xmlns='http://www.w3.org/2000/svg'
-                    viewBox='0 0 24 24'
-                    fill='none'
-                    stroke='currentColor'
-                    strokeLinecap='round'
-                    strokeLinejoin='round'
-                    strokeWidth='2'
-                    className='h-4 w-4 text-muted-foreground'
-                  >
-                    <path d='M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' />
-                  </svg>
+                  <ClipboardList className='h-4 w-4 text-muted-foreground' />
                 </CardHeader>
                 <CardContent>
                   <div className='text-2xl font-bold'>
@@ -198,19 +214,7 @@ export function Dashboard() {
                   <CardTitle className='text-sm font-medium'>
                     {stats[2][0]}
                   </CardTitle>
-                  <svg
-                    xmlns='http://www.w3.org/2000/svg'
-                    viewBox='0 0 24 24'
-                    fill='none'
-                    stroke='currentColor'
-                    strokeLinecap='round'
-                    strokeLinejoin='round'
-                    strokeWidth='2'
-                    className='h-4 w-4 text-muted-foreground'
-                  >
-                    <rect width='20' height='14' x='2' y='5' rx='2' />
-                    <path d='M2 10h20' />
-                  </svg>
+                  <Award className='h-4 w-4 text-muted-foreground' />
                 </CardHeader>
                 <CardContent>
                   <div className='text-2xl font-bold'>
@@ -250,16 +254,21 @@ export function Dashboard() {
                 <CardHeader>
                   <CardTitle className='flex justify-between'>
                     Overview{' '}
-                    <select
-                      aria-label='趋势时间范围'
-                      value={days}
-                      onChange={(e) => setDays(Number(e.target.value))}
-                      className='bg-background text-sm font-normal'
+                    <Select
+                      value={String(days)}
+                      onValueChange={(value) => setDays(Number(value))}
                     >
-                      <option value={7}>最近 7 天</option>
-                      <option value={14}>最近 14 天</option>
-                      <option value={30}>最近 30 天</option>
-                    </select>
+                      <SelectTrigger aria-label='趋势时间范围' className='w-36'>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[7, 14, 30].map((day) => (
+                          <SelectItem key={day} value={String(day)}>
+                            最近 {day} 天
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </CardTitle>
                   <CardDescription>
                     同岗位、同专项、最近标准版本的完整面试；每日最近一份报告（UTC
@@ -317,12 +326,19 @@ export function Dashboard() {
                   <div className='space-y-8'>
                     {history.slice(0, 5).map((h) => (
                       <div key={h.id} className='flex items-center gap-4'>
-                        <div className='flex size-9 items-center justify-center rounded-full border text-xs'>
-                          {h.role_id === 'cpp' ? 'C++' : 'Web'}
-                        </div>
+                        <Avatar className='size-9'>
+                          <AvatarImage
+                            src={h.interviewer_avatar || undefined}
+                            alt={h.interviewer_name || ''}
+                          />
+                          <AvatarFallback>
+                            {h.interviewer_name?.slice(0, 1) || '—'}
+                          </AvatarFallback>
+                        </Avatar>
                         <div className='flex flex-1 flex-wrap items-center justify-between'>
                           <div className='space-y-1'>
                             <p className='text-sm leading-none font-medium'>
+                              {h.interviewer_name || '面试官未记录'} ·{' '}
                               {roles.find((r) => r.id === h.role_id)?.short}
                             </p>
                             <p className='text-sm text-muted-foreground'>
@@ -332,7 +348,13 @@ export function Dashboard() {
                           </div>
                           {h.report_status === 'ready' && (
                             <Button variant='ghost' size='sm' asChild>
-                              <Link to='/report' search={{ role, iid: h.id }}>
+                              <Link
+                                to='/report'
+                                search={{
+                                  role: h.role_id === 'web' ? 'web' : 'cpp',
+                                  iid: h.id,
+                                }}
+                              >
                                 查看报告
                               </Link>
                             </Button>

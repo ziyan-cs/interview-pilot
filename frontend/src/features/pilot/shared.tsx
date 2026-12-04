@@ -3,10 +3,9 @@ import { Badge } from '@/components/ui/badge'
 import { Header } from '@/components/layout/header'
 import { ThemeSwitch } from '@/components/theme-switch'
 
-export function PilotHeader({ section }: { section: string }) {
+export function PilotHeader({ section: _section }: { section: string }) {
   return (
     <Header>
-      <span className='text-sm font-medium'>{section}</span>
       <span className='ms-auto' />
       <ThemeSwitch />
     </Header>

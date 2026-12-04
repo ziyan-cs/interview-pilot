@@ -14,6 +14,7 @@
 | 语音 | `POST /interviews/{iid}/transcriptions` | `multipart/form-data`：`question_id` 为当前题目 ID，`audio` 为 WAV 文件；201 返回转写 ID、文本、声学统计和 `requires_confirmation`。不会自动提交回答。 |
 | 报告 | `GET /interviews/{iid}/report` | 返回状态 `pending`、`generating`、`ready`、`failed`；ready 含报告和引用证据。 |
 | 报告 | `POST /interviews/{iid}/report/retry` | 仅重试 `failed` 报告，调用会同步等待模型。 |
+| 知识库 | `GET /knowledge/items?role_id=cpp` | 返回该岗位全部内置知识条目及来源，供只读浏览。 |
 | 知识库 | `GET /knowledge/search?role_id=cpp&q=vector` | 返回岗位匹配的资料、来源和词项匹配分；无匹配返回空列表。 |
 | 成长 | `GET /growth?role_id=cpp` | 返回带标准版本、时间和评分维度的已完成报告数据。 |
 
@@ -73,3 +74,5 @@
 - `DELETE /api/v1/interviewers/{id}` 删除角色并持久化删除标记；不删除已有面试、报告及角色快照，预置角色不会在启动时自动恢复。已删除角色不再显示于联系人列表。
 - `POST /api/v1/interviews` 可传 `interviewer_id`；后端校验目标岗位匹配并保存角色快照。旧客户端不传时仍可创建旧式无角色面试；旧记录保留为空，不推测角色。`GET /interviews?interviewer_id=...` 查询该角色历史，`GET /interviews/{id}` 返回当时的角色快照。角色编辑不会改变历史快照。
 - 角色快照作为不可信用户数据注入面试官和报告请求，不覆盖系统指令、评分标准与服务端状态。模型调用仍由后端发起，可能产生费用。成长数据提供 `comparison_key`；界面只比较同岗位、同评分版本、角色背景/专项/风格/难度及模拟公司一致的完整面试，旧无角色资料因无法证明可比而不纳入趋势比较。
+
+014：面试历史增加 `interviewer_avatar`，来自创建会话时的角色快照，旧无快照会话返回 null。成长点增加已有报告的 `knowledge_gaps`，仅供客户端在同岗位、角色配置和评分版本的完整报告间做原文重复统计。内置岗位资料检索会进入回答与报告模型请求，报告 `knowledge_evidence` 保留引用；工作台 Markdown 索引不自动进入面试请求，也尚未提供面试官自定义来源绑定。
