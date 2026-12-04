@@ -71,3 +71,8 @@ class InterviewerProfile(Base):
     data: Mapped[str] = mapped_column(Text)
     builtin: Mapped[bool] = mapped_column(default=False)
     sort_order: Mapped[int] = mapped_column(default=100)
+
+class InterviewerTombstone(Base):
+    __tablename__ = 'interviewer_tombstones'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String)

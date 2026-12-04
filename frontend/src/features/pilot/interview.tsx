@@ -17,6 +17,11 @@ import { cn } from '@/lib/utils'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -60,6 +65,37 @@ const workKey = (id: string) => `pilot-work-v1:${id}`
 const emptyWork = (): Work => ({ draft: '', question: null, pending: null })
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : '操作失败，请重试。'
+function ProfileDetails({
+  profile,
+}: {
+  profile: Omit<Interviewer, 'builtin'> | Interviewer | undefined | null
+}) {
+  if (!profile) return null
+  const fields = [
+    ['姓名', profile.name],
+    ['职业身份', profile.identity],
+    ['模拟公司', profile.company || '未设置'],
+    ['目标岗位', profile.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'],
+    ['专项方向', profile.specialties || '未设置'],
+    ['面试风格', profile.style || '未设置'],
+    ['难度', profile.difficulty || '未设置'],
+    ['职业背景与技术经历', profile.background || '未设置'],
+  ]
+  return (
+    <div className='bg-card px-4 pb-4 text-sm'>
+      <p>以下为虚拟模拟设定。</p>
+      <dl>
+        {fields.map(([label, value]) => (
+          <div key={label} className='mt-2'>
+            <dt className='font-medium'>{label}</dt>
+            <dd className='break-words whitespace-pre-wrap'>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
 function loadWork(id: string): Work {
   try {
     const stored = sessionStorage.getItem(workKey(id))
@@ -97,7 +133,7 @@ export function Interview() {
   const [profileEditor, setProfileEditor] = useState<'create' | 'edit' | null>(
     null
   )
-  const [profileInfo, setProfileInfo] = useState(false)
+  const [profileExpanded, setProfileExpanded] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [history, setHistory] = useState<History[]>([])
   const [historyMore, setHistoryMore] = useState(true)
@@ -445,8 +481,36 @@ export function Interview() {
     }
     newInterview()
     setSelectedId(p.id)
+    setProfileExpanded(false)
     setRole(p.role_id)
     setMobileSelected(true)
+  }
+  async function deleteProfile() {
+    if (
+      !selected ||
+      locked ||
+      !window.confirm(
+        `删除面试官“${selected.name}”？已有面试、报告和角色快照会保留。`
+      )
+    )
+      return
+    setBusy('删除面试官')
+    setError('')
+    try {
+      await request(`/interviewers/${encodeURIComponent(selected.id)}`, {
+        method: 'DELETE',
+      })
+      const next = profiles.filter((p) => p.id !== selected.id)
+      newInterview()
+      setProfiles(next)
+      setSelectedId(next[0]?.id || '')
+      if (next[0]) setRole(next[0].role_id)
+      setProfileExpanded(false)
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy('')
+    }
   }
   function showHistory() {
     setHistory([])
@@ -518,7 +582,7 @@ export function Interview() {
                     onClick={() => chooseProfile(item)}
                   >
                     <div className='flex gap-2'>
-                      <Avatar>
+                      <Avatar className='size-14'>
                         <AvatarImage src={item.avatar} alt={item.name} />
                         <AvatarFallback>{item.name.slice(0, 1)}</AvatarFallback>
                       </Avatar>
@@ -544,122 +608,149 @@ export function Interview() {
                 mobileSelected && 'inset-s-0 flex'
               )}
             >
-              <div className='mb-1 flex flex-none justify-between bg-card p-4 shadow-lg sm:rounded-t-md'>
-                <div className='flex gap-3'>
-                  <Button
-                    size='icon'
-                    variant='ghost'
-                    className='-ms-2 h-full sm:hidden'
-                    onClick={() => setMobileSelected(false)}
-                  >
-                    <ArrowLeft className='rtl:rotate-180' />
-                  </Button>
-                  <div className='flex items-center gap-2 lg:gap-4'>
-                    <Avatar className='size-9 lg:size-11'>
-                      <AvatarImage
-                        src={displayProfile?.avatar}
-                        alt={displayProfile?.name || '面试官'}
-                      />
-                      <AvatarFallback>
-                        {displayProfile?.name?.slice(0, 1) || '面'}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
-                        {displayProfile?.name || '面试官'}
-                      </span>
-                      <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
-                        {displayProfile?.identity || '身份未记录'}
-                      </span>
-                    </div>
+              <Collapsible
+                open={profileExpanded}
+                onOpenChange={setProfileExpanded}
+              >
+                <div className='mb-1 flex flex-none justify-between bg-card p-4 shadow-lg sm:rounded-t-md'>
+                  <div className='flex gap-3'>
+                    <Button
+                      size='icon'
+                      variant='ghost'
+                      className='-ms-2 h-full sm:hidden'
+                      onClick={() => setMobileSelected(false)}
+                    >
+                      <ArrowLeft className='rtl:rotate-180' />
+                    </Button>
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type='button'
+                        aria-label={
+                          profileExpanded ? '收起面试官详情' : '展开面试官详情'
+                        }
+                        className='flex items-center gap-2 text-start lg:gap-4'
+                      >
+                        <Avatar className='size-14 lg:size-16'>
+                          <AvatarImage
+                            src={displayProfile?.avatar}
+                            alt={displayProfile?.name || '面试官'}
+                          />
+                          <AvatarFallback>
+                            {displayProfile?.name?.slice(0, 1) || '面'}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
+                            {displayProfile?.name || '面试官'}
+                          </span>
+                          <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
+                            {displayProfile?.identity || '身份未记录'}
+                          </span>
+                        </div>
+                      </button>
+                    </CollapsibleTrigger>
+                  </div>
+                  <div className='-me-1 flex items-center gap-1 lg:gap-2'>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size='icon'
+                          variant='ghost'
+                          aria-label='面试选项'
+                          className='h-10 rounded-md sm:h-8 sm:w-4 lg:h-10 lg:w-6'
+                        >
+                          <MoreVertical className='stroke-muted-foreground sm:size-5' />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align='end'>
+                        <DropdownMenuLabel>
+                          已完成 {session.completed_questions} 题 · 追问{' '}
+                          {session.followups} 次
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          disabled={locked}
+                          onSelect={() => setNewOpen(true)}
+                        >
+                          新建面试
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={locked}
+                          onSelect={() => {
+                            newInterview()
+                            setNewOpen(true)
+                          }}
+                        >
+                          清空当前对话并重新开始
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={locked}
+                          onSelect={showHistory}
+                        >
+                          历史面试
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => setProfileExpanded(true)}
+                        >
+                          角色资料
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={locked}
+                          onSelect={() => setProfileEditor('edit')}
+                        >
+                          编辑角色
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={locked}
+                          onSelect={() => void deleteProfile()}
+                        >
+                          删除面试官
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {active ? (
+                          <DropdownMenuItem
+                            disabled={
+                              locked ||
+                              !!work.pending ||
+                              !session.messages.some(
+                                (m) => m.speaker === 'student'
+                              )
+                            }
+                            onSelect={() => void finish()}
+                          >
+                            结束面试
+                          </DropdownMenuItem>
+                        ) : report?.status === 'ready' ? (
+                          <DropdownMenuItem asChild>
+                            <Link
+                              to='/report'
+                              search={{ role, iid: session.id }}
+                            >
+                              查看报告
+                            </Link>
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem
+                            disabled={locked || report?.status === 'generating'}
+                            onSelect={() =>
+                              void finish(report?.status === 'failed')
+                            }
+                          >
+                            {report?.status === 'failed'
+                              ? '重试生成报告'
+                              : report?.status === 'generating'
+                                ? '报告生成中'
+                                : '生成报告'}
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </div>
-                <div className='-me-1 flex items-center gap-1 lg:gap-2'>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        size='icon'
-                        variant='ghost'
-                        aria-label='面试选项'
-                        className='h-10 rounded-md sm:h-8 sm:w-4 lg:h-10 lg:w-6'
-                      >
-                        <MoreVertical className='stroke-muted-foreground sm:size-5' />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align='end'>
-                      <DropdownMenuLabel>
-                        已完成 {session.completed_questions} 题 · 追问{' '}
-                        {session.followups} 次
-                      </DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        disabled={locked}
-                        onSelect={() => setNewOpen(true)}
-                      >
-                        新建面试
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={locked}
-                        onSelect={() => {
-                          newInterview()
-                          setNewOpen(true)
-                        }}
-                      >
-                        清空当前对话并重新开始
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={locked}
-                        onSelect={showHistory}
-                      >
-                        历史面试
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setProfileInfo(true)}>
-                        角色资料
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={locked}
-                        onSelect={() => setProfileEditor('edit')}
-                      >
-                        编辑角色
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      {active ? (
-                        <DropdownMenuItem
-                          disabled={
-                            locked ||
-                            !!work.pending ||
-                            !session.messages.some(
-                              (m) => m.speaker === 'student'
-                            )
-                          }
-                          onSelect={() => void finish()}
-                        >
-                          结束面试
-                        </DropdownMenuItem>
-                      ) : report?.status === 'ready' ? (
-                        <DropdownMenuItem asChild>
-                          <Link to='/report' search={{ role, iid: session.id }}>
-                            查看报告
-                          </Link>
-                        </DropdownMenuItem>
-                      ) : (
-                        <DropdownMenuItem
-                          disabled={locked || report?.status === 'generating'}
-                          onSelect={() =>
-                            void finish(report?.status === 'failed')
-                          }
-                        >
-                          {report?.status === 'failed'
-                            ? '重试生成报告'
-                            : report?.status === 'generating'
-                              ? '报告生成中'
-                              : '生成报告'}
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
+                <CollapsibleContent className='CollapsibleContent'>
+                  <ProfileDetails profile={displayProfile} />
+                </CollapsibleContent>
+              </Collapsible>
               <div className='flex flex-1 flex-col gap-2 rounded-md px-4 pt-0 pb-4'>
                 <div className='flex size-full flex-1'>
                   <div className='chat-text-container relative -me-4 flex flex-1 flex-col overflow-y-hidden'>
@@ -877,67 +968,93 @@ export function Interview() {
               )}
             >
               {selected && (
-                <div className='mb-1 flex flex-none justify-between bg-card p-4 shadow-lg sm:rounded-t-md'>
-                  <div className='flex gap-3'>
-                    <Button
-                      size='icon'
-                      variant='ghost'
-                      className='-ms-2 h-full sm:hidden'
-                      onClick={() => setMobileSelected(false)}
-                    >
-                      <ArrowLeft className='rtl:rotate-180' />
-                    </Button>
-                    <div className='flex items-center gap-2 lg:gap-4'>
-                      <Avatar className='size-9 lg:size-11'>
-                        <AvatarImage
-                          src={selected.avatar}
-                          alt={selected.name}
-                        />
-                        <AvatarFallback>
-                          {selected.name.slice(0, 1)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
-                          {selected.name}
-                        </span>
-                        <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
-                          {selected.identity}
-                        </span>
-                      </div>
+                <Collapsible
+                  open={profileExpanded}
+                  onOpenChange={setProfileExpanded}
+                >
+                  <div className='mb-1 flex flex-none justify-between bg-card p-4 shadow-lg sm:rounded-t-md'>
+                    <div className='flex gap-3'>
+                      <Button
+                        size='icon'
+                        variant='ghost'
+                        className='-ms-2 h-full sm:hidden'
+                        onClick={() => setMobileSelected(false)}
+                      >
+                        <ArrowLeft className='rtl:rotate-180' />
+                      </Button>
+                      <CollapsibleTrigger asChild>
+                        <button
+                          type='button'
+                          aria-label={
+                            profileExpanded
+                              ? '收起面试官详情'
+                              : '展开面试官详情'
+                          }
+                          className='flex items-center gap-2 text-start lg:gap-4'
+                        >
+                          <Avatar className='size-14 lg:size-16'>
+                            <AvatarImage
+                              src={selected.avatar}
+                              alt={selected.name}
+                            />
+                            <AvatarFallback>
+                              {selected.name.slice(0, 1)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div>
+                            <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
+                              {selected.name}
+                            </span>
+                            <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
+                              {selected.identity}
+                            </span>
+                          </div>
+                        </button>
+                      </CollapsibleTrigger>
+                    </div>
+                    <div className='-me-1 flex items-center gap-1 lg:gap-2'>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            size='icon'
+                            variant='ghost'
+                            aria-label='面试选项'
+                            className='h-10 rounded-md sm:h-8 sm:w-4 lg:h-10 lg:w-6'
+                          >
+                            <MoreVertical className='stroke-muted-foreground sm:size-5' />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align='end'>
+                          <DropdownMenuItem onSelect={() => setNewOpen(true)}>
+                            新建面试
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={showHistory}>
+                            历史面试
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => setProfileExpanded(true)}
+                          >
+                            角色资料
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() => setProfileEditor('edit')}
+                          >
+                            编辑角色
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={locked}
+                            onSelect={() => void deleteProfile()}
+                          >
+                            删除面试官
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
-                  <div className='-me-1 flex items-center gap-1 lg:gap-2'>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size='icon'
-                          variant='ghost'
-                          aria-label='面试选项'
-                          className='h-10 rounded-md sm:h-8 sm:w-4 lg:h-10 lg:w-6'
-                        >
-                          <MoreVertical className='stroke-muted-foreground sm:size-5' />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align='end'>
-                        <DropdownMenuItem onSelect={() => setNewOpen(true)}>
-                          新建面试
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={showHistory}>
-                          历史面试
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setProfileInfo(true)}>
-                          角色资料
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => setProfileEditor('edit')}
-                        >
-                          编辑角色
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
+                  <CollapsibleContent className='CollapsibleContent'>
+                    <ProfileDetails profile={selected} />
+                  </CollapsibleContent>
+                </Collapsible>
               )}
               <div className='flex flex-1 flex-col justify-center'>
                 <div className='flex flex-col items-center space-y-6'>
@@ -1006,33 +1123,6 @@ export function Interview() {
             }
           }}
         />
-        <Dialog open={profileInfo} onOpenChange={setProfileInfo}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>
-                {session ? '本场面试角色快照' : '角色资料'}
-              </DialogTitle>
-            </DialogHeader>
-            {displayProfile && (
-              <div>
-                <p>
-                  {displayProfile.name} · {displayProfile.identity}
-                </p>
-                <p>
-                  目标岗位：
-                  {displayProfile.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'}
-                </p>
-                <p>模拟公司：{displayProfile.company || '未设置'}</p>
-                <p>背景：{displayProfile.background || '未设置'}</p>
-                <p>专项：{displayProfile.specialties || '未设置'}</p>
-                <p>
-                  风格：{displayProfile.style || '未设置'} · 难度：
-                  {displayProfile.difficulty || '未设置'}
-                </p>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
           <DialogContent>
             <DialogHeader>

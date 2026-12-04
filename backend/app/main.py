@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
 from app import config, llm, knowledge, voice, online_search
 from app.database import Base, Session, engine
-from app.models import Role, Question, Interview, Message, Report, Transcription, InterviewerProfile, now
+from app.models import Role, Question, Interview, Message, Report, Transcription, InterviewerProfile, InterviewerTombstone, now
 from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut, KnowledgeOut, GrowthOut, InterviewerData, InterviewerOut
 
 ROOT = config.BACKEND
@@ -34,10 +34,17 @@ def load_data():
                 else:
                     db.add(model(**row))
             db.flush()
+        existing = list(db.scalars(select(InterviewerProfile)))
+        existing_ids = {item.id for item in existing}
+        deleted = list(db.scalars(select(InterviewerTombstone)))
+        deleted_ids = {item.id for item in deleted}
+        deleted_names = {item.name for item in deleted}
+        existing_names = {json.loads(item.data).get('name') for item in existing}
         for order, data in enumerate(json.loads((ROOT/'data/interviewers.json').read_text(encoding='utf-8'))):
-            if not db.get(InterviewerProfile,data['id']):
+            if data['id'] not in existing_ids and data['name'] not in existing_names and data['id'] not in deleted_ids and data['name'] not in deleted_names:
                 pid=data['id']; profile={k:v for k,v in data.items() if k!='id'}
                 db.add(InterviewerProfile(id=pid,data=json.dumps(profile,ensure_ascii=False),builtin=True,sort_order=order))
+                existing_names.add(data['name'])
 @asynccontextmanager
 async def lifespan(app):
     from alembic import command
@@ -128,6 +135,18 @@ def update_interviewer(pid:str,body:InterviewerData):
         if not profile: fail(404,'not_found','面试官不存在')
         profile.data=json.dumps(data,ensure_ascii=False); builtin=profile.builtin
     return {'id':pid,'builtin':builtin,**data}
+
+@app.delete('/api/v1/interviewers/{pid}',tags=['面试官'],summary='删除面试官并保留历史快照')
+def delete_interviewer(pid:str):
+    with Session.begin() as db:
+        profile=db.get(InterviewerProfile,pid)
+        if not profile: fail(404,'not_found','面试官不存在')
+        name=json.loads(profile.data).get('name','')
+        marker=db.get(InterviewerTombstone,pid)
+        if marker: marker.name=name
+        else: db.add(InterviewerTombstone(id=pid,name=name))
+        db.delete(profile)
+    return {'ok':True}
 
 @app.post('/api/v1/interviews', status_code=201, response_model=InterviewOut, tags=['面试'], summary='创建面试并返回首题', responses=error_docs(404,422,503))
 def create(body: CreateInterview):

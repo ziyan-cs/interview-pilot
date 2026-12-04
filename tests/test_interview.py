@@ -1,12 +1,7 @@
-import os
 import threading
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import pytest
 from fastapi.testclient import TestClient
 
-tmp = TemporaryDirectory()
-os.environ['DATABASE_URL'] = 'sqlite:///' + str(Path(tmp.name)/'test.db')
 from app.main import app
 from app import llm
 from app.schemas import Advice, Evaluation

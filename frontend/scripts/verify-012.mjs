@@ -19,13 +19,15 @@ try {
   window.MediaRecorder=Recorder;window.AudioContext=AudioCtx;window.OfflineAudioContext=OfflineCtx
  })
  let profiles=JSON.parse(readFileSync('../backend/data/interviewers.json','utf8')).map(p => ({...p,builtin:true}))
- let interview=null;let creates=0,transcriptions=0;const answers=[]
+ let interview=null;let creates=0,transcriptions=0,deletes=0;const answers=[];let allowDelete=false
+ page.on('dialog',async dialog => { if(allowDelete) await dialog.accept(); else await dialog.dismiss() })
  const message=(text,speaker='assistant') => ({id:`${speaker}-${text}`,question_id:'q1',speaker,text,knowledge:[],request_id:null,transcription_id:null})
  await page.route('**/api/v1/**',async route => {
   const u=new URL(route.request().url()), method=route.request().method(), respond=(body,status=200) => route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)})
   if(u.pathname.endsWith('/health'))return respond({status:'ok'})
   if(u.pathname==='/api/v1/interviewers' && method==='GET')return respond(profiles)
   if(u.pathname==='/api/v1/interviewers' && method==='POST'){const p={...route.request().postDataJSON(),id:'custom',builtin:false};profiles.push(p);return respond(p,201)}
+  if(u.pathname.startsWith('/api/v1/interviewers/') && method==='DELETE'){deletes++;const id=u.pathname.split('/').pop();profiles=profiles.filter(x => x.id!==id);return respond({ok:true})}
   if(u.pathname.startsWith('/api/v1/interviewers/') && method==='PUT'){const id=u.pathname.split('/').pop(),old=profiles.find(p => p.id===id),p={...route.request().postDataJSON(),id,builtin:old.builtin};profiles=profiles.map(x => x.id===id?p:x);return respond(p)}
   if(u.pathname==='/api/v1/interviews' && method==='GET')return respond(interview && u.searchParams.get('interviewer_id')===interview.interviewer_id ? [{id:interview.id,role_id:interview.role_id,interviewer_id:interview.interviewer_id,status:interview.status,created_at:'2026-12-04',report_status:null,topic:'请解释 RAII'}] : [])
   if(u.pathname==='/api/v1/interviews' && method==='POST'){creates++;const b=route.request().postDataJSON(),p=profiles.find(x => x.id===b.interviewer_id);interview={id:'one',role_id:b.role_id,interviewer_id:p.id,interviewer_snapshot:{...p},status:'active',completed_questions:0,followups:0,current_question_id:'q1',messages:[message('请解释 RAII')]};return respond(interview,201)}
@@ -35,13 +37,17 @@ try {
   return respond({error:{message:'unexpected'}},404)
  })
  await page.goto(`http://127.0.0.1:${port}/interview`)
- const contacts=page.locator('main section button').filter({has:page.locator('img[src^="/avatars/interviewers/"]')})
+ const contacts=page.locator('main section > div').first().locator('button').filter({has:page.locator('img[src^="/avatars/interviewers/"]')})
  await page.getByRole('button',{name:/陈远.*C\+\+ 后端技术专家/}).waitFor()
  assert.equal(await contacts.count(),6)
  const names=await contacts.allTextContents();assert.deepEqual(names.map(x => x.trim()),['陈远C++ 后端技术专家','林清Web 前端技术负责人','周衡资深系统架构师','许程全栈开发工程师','苏宁技术招聘 HR','沈毅研发部门负责人'])
  for(const [i,id] of ['alex','claire','victor','ethan','grace','marcus'].entries()) assert((await contacts.nth(i).locator('img').getAttribute('src')).endsWith(`/${id}.png`))
  await page.getByRole('button',{name:/林清.*Web 前端/}).click();assert.equal(creates,0);assert.equal(answers.length,0)
  await page.getByRole('button',{name:/陈远.*C\+\+ 后端/}).click();assert.equal(creates,0)
+ const expand=page.getByRole('button',{name:'展开面试官详情'});await expand.click()
+ await page.getByText('云川科技',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'收起面试官详情'}).getAttribute('aria-expanded'),'true')
+ assert.equal(await page.locator('[data-slot="collapsible-content"][data-state="open"]').evaluate(el => getComputedStyle(el).animationName),'slideDown')
+ await page.getByRole('button',{name:'收起面试官详情'}).click()
  await page.getByRole('button',{name:'开始面试',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'开始面试'}).click()
  const panel=await page.locator('main section').evaluate(el => ({section:el.getBoundingClientRect().top,right:el.children[1].getBoundingClientRect().top}))
  assert.equal(Math.round(panel.section-panel.right),24)
@@ -61,6 +67,8 @@ try {
  await page.getByRole('button',{name:'新建面试官'}).click();await page.getByLabel('姓名',{exact:true}).fill('自定义');await page.getByLabel('职业身份').fill('技术面试官');await page.getByRole('button',{name:'保存'}).click();await page.getByRole('button',{name:/自定义.*技术面试官/}).waitFor()
  await page.getByRole('button',{name:/自定义.*技术面试官/}).click();await page.getByRole('button',{name:'面试选项'}).click();await page.getByRole('menuitem',{name:'编辑角色'}).click();await page.getByLabel('姓名',{exact:true}).fill('已编辑');await page.getByRole('button',{name:'保存'}).click();await page.getByRole('button',{name:/已编辑.*技术面试官/}).waitFor()
  await page.reload();await page.getByRole('button',{name:/已编辑.*技术面试官/}).waitFor()
+ await page.getByRole('button',{name:/已编辑.*技术面试官/}).click();await page.getByRole('button',{name:'面试选项'}).click();await page.getByRole('menuitem',{name:'删除面试官'}).click();assert.equal(deletes,0)
+ allowDelete=true;await page.getByRole('button',{name:'面试选项'}).click();await page.getByRole('menuitem',{name:'删除面试官'}).click();await page.getByRole('button',{name:/已编辑.*技术面试官/}).waitFor({state:'hidden'});assert.equal(deletes,1)
  assert.equal(await page.getByText('上传 WAV').count(),0)
- console.log('012 profiles, avatars, selection, editing, history, voice, IME and retry passed')
+ console.log('Profiles, expandable details, avatars, editing, history, voice, IME and retry passed')
 } finally {if(browser)await browser.close();server.kill('SIGTERM')}
