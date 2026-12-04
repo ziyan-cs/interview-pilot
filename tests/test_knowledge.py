@@ -26,10 +26,11 @@ def test_evidence_and_growth(client,monkeypatch):
         return fake(prompt,payload,schema)
     monkeypatch.setattr(main.llm,'generate',capture)
     s=create(client,'cpp'); iid=s['id']
-    assert s['messages'][0]['knowledge'][0]['id']=='cpp-raii'
+    assert s['messages'][0]['knowledge']==[]
     a=submit(client,s,1); assert a.status_code==200
     assert payloads[-1]['knowledge']
-    assert a.json()['messages'][-1]['knowledge']
+    messages=a.json()['messages']; assert all(not m['knowledge'] for m in messages if m['speaker']=='assistant')
+    assert any(m['knowledge'] for m in messages if m['speaker']=='student')
     report=client.post('/api/v1/interviews/'+iid+'/finish').json()['report']
     assert payloads[-1]['knowledge'] and report['knowledge_evidence'] and report['learning_resources']
     growth=client.get('/api/v1/growth',params={'role_id':'cpp'}).json()

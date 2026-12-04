@@ -3,6 +3,7 @@ import { useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Main } from '@/components/layout/main'
 import { type Report as ReportResult, type Session, request } from './api'
+import { roles } from './demo-data'
 import { PilotHeader } from './shared'
 
 const names = {
@@ -62,10 +63,12 @@ export function Report() {
   return (
     <>
       <PilotHeader section='评估报告' />
-      <Main>
+      <Main className='max-w-4xl'>
         <h1 className='text-2xl font-semibold'>评估报告</h1>
         <p className='mt-1 text-sm text-muted-foreground'>
-          {iid ? `面试 ${iid}` : '请从总览、成长中心或已结束的面试进入报告。'}
+          {iid
+            ? `${roles.find((r) => r.id === session?.role_id)?.name || '岗位面试'} · 已完成 ${session?.completed_questions ?? '—'} 题`
+            : '请从总览、成长中心或已结束的面试进入报告。'}
         </p>
         {error && (
           <p role='alert' className='mt-4 text-sm text-destructive'>
@@ -118,7 +121,13 @@ export function Report() {
                     <h3 className='font-medium'>{names[key]}</h3>
                     <span>{data[key].score} 分</span>
                   </div>
-                  <p className='mt-1 text-sm text-muted-foreground'>
+                  <div className='mt-2 h-2 rounded bg-muted'>
+                    <div
+                      className='h-2 rounded bg-primary'
+                      style={{ width: `${data[key].score}%` }}
+                    />
+                  </div>
+                  <p className='mt-1 text-sm leading-7 text-muted-foreground'>
                     {data[key].analysis}
                   </p>
                   <details className='mt-2 text-xs text-muted-foreground'>
@@ -128,7 +137,7 @@ export function Report() {
                         className='mt-2 rounded border p-2 whitespace-pre-wrap'
                         key={id}
                       >
-                        <span className='font-mono'>{id}</span>
+                        <span>回答证据</span>
                         <p className='mt-1 text-foreground'>
                           {session?.messages.find(
                             (m) => m.id === id && m.speaker === 'student'
@@ -169,7 +178,19 @@ export function Report() {
               {data.knowledge_evidence.map((s) => (
                 <div className='mt-3' key={s.id}>
                   <p>
-                    {s.title} · {s.source}
+                    {s.title} ·{' '}
+                    {s.source.startsWith('https://') ? (
+                      <a
+                        className='text-primary underline'
+                        href={s.source}
+                        target='_blank'
+                        rel='noreferrer'
+                      >
+                        查看来源
+                      </a>
+                    ) : (
+                      s.source
+                    )}
                   </p>
                   <p className='whitespace-pre-wrap text-muted-foreground'>
                     {s.content}
@@ -178,9 +199,20 @@ export function Report() {
               ))}
             </details>
             {!!data.voice_observations?.length && (
-              <p className='mt-4 text-xs text-muted-foreground'>
-                本报告含语音记录；情绪、清晰度与自信度尚不可可靠评估。
-              </p>
+              <section className='mt-6 border-t pt-4'>
+                <h2 className='font-semibold'>语音表达统计</h2>
+                {data.voice_observations.map((item, i) => (
+                  <p key={i} className='mt-2 text-sm'>
+                    录音时长：{String(item.duration_seconds ?? '不可用')} 秒 ·
+                    内部停顿：{String(item.internal_pause_count ?? '不可用')} 次
+                    · 每分钟汉字数：
+                    {String(item.han_characters_per_minute ?? '不可用')}
+                  </p>
+                ))}
+                <p className='mt-2 text-xs text-muted-foreground'>
+                  统计受噪声影响，汉字速率包含停顿且不计英文；情绪、清晰度与自信度尚不可可靠评估。
+                </p>
+              </section>
             )}
           </>
         )}

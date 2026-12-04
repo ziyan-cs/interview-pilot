@@ -24,7 +24,7 @@ flowchart LR
     API -->|回答文本与相关知识片段| LLM[DeepSeek API]
 ```
 
-浏览器不持有 API 密钥；语音音频仅由后端临时处理，确认后的文字提交回答后才进入模型流程。回答及报告生成可能产生 DeepSeek 费用。后端同步返回结果，不提供检索或模型调用的逐阶段事件。
+浏览器不持有 API 密钥；语音音频仅由后端临时处理，确认后的文字提交回答后才进入模型流程。回答及报告生成可能产生 DeepSeek 费用。后端同步返回结果，不提供检索或模型调用的逐阶段事件；问题和追问不提前展示可能泄露答案的知识引用。
 
 ## 项目目录
 
@@ -86,6 +86,10 @@ DEEPSEEK_MODEL=deepseek-flash
 
 模型名按账户实际支持情况调整。启动器检查配置非空，不检查密钥有效性或模型可用性；可通过同名环境变量覆盖 `.env`。回答和生成报告会向 DeepSeek 发送回答文本及整理后的相关知识片段。
 
+### 联网检索（可选）
+
+默认仅使用本地知识库。设置 `ONLINE_SEARCH_ENABLED=true` 后，后端优先使用 Mozilla 网站的搜索接口检索 Web 官方文档，其他情况使用 Stack Exchange 公开接口检索 Stack Overflow 补充资料；均不需要注册密钥；仅发送题库问题及岗位标签，不发送学生回答或 DeepSeek 密钥。第三方可能记录访问 IP，且接口受配额和限流约束，免费政策可能改变。每个服务超时 3 秒，Web 官方检索失败时再尝试社区，最终失败自动回退本地资料。社区标题与链接不是官方结论，联网资料和学生回答均按不可信数据处理。具体边界见 [009 上下文与检索](docs/architecture/009-context-and-search.md)。
+
 ### 语音模型（可选）
 
 文字面试不需要语音模型。语音功能使用本地 [SenseVoiceSmall INT8 模型](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17)，受 [FunASR 模型许可 1.1](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) 约束；推理使用 Apache-2.0 的 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。下载 [model.int8.onnx](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx) 和 [tokens.txt](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt) 至 `.models/sensevoice/`，或在 `.env` 配置 `ASR_MODEL_DIR`。文件 SHA-256 分别为 `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51` 和 `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`。
@@ -135,10 +139,11 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 3. 完成或主动结束后生成报告；在报告查看维度、回答证据、改进建议和知识引用。失败的回答须以原请求 ID 和完全相同的内容重试；前端保留重试快照。
 4. 在成长中心查看已生成的报告趋势，在知识库按岗位检索来源。不同评分标准版本不宜直接比较。
 
-浏览器草稿及待重试请求存于当前标签的 sessionStorage，关闭标签后可能丢失。[API 对接说明](docs/architecture/005-api-reference.md) 包含接口、请求示例和重试规则；启动后可通过 `/docs` 查看可交互的 OpenAPI 文档。[AI 交互审查](docs/architecture/007-ai-interaction.md) 说明提示词、证据校验和信任边界。
+浏览器草稿及待重试请求存于当前标签的 sessionStorage，关闭标签后可能丢失。[API 对接说明](docs/architecture/005-api-reference.md) 包含接口、请求示例和重试规则；启动后可通过 `/docs` 查看可交互的 OpenAPI 文档。[AI 上下文与检索](docs/architecture/009-context-and-search.md) 说明提示词、证据校验和信任边界。
 
 ## 验证与限制
 
+- 009：离线针对性测试覆盖上下文保存、知识引用遮蔽、联网失败回退和六类回答的传递；用通用关键词各一次确认 Stack Exchange 和 Mozilla 搜索接口可访问；未调用真实模型，无法断言实际追问与评分质量。上下文超过 100,000 UTF-8 字节会明确失败并保留记录；当前超长会话无法无损分段生成报告。
 - 008：在 NixOS 上使用独立端口及临时数据库验证 uv 和标准 Python 一键启动、前后端 HTTP 就绪、开发代理、端口占用和 Ctrl+C 清理；不调用付费模型。Windows 脚本、自动打开实际浏览器及完整产品交互未实测。
 - 007：`corepack pnpm build`（TypeScript + Vite）通过；前端与真实后端的完整交互、浏览器录音及当前视觉效果尚待人工验收。
 - 本地单用户、单进程，未实现认证、可靠任务队列或多进程恢复；不要直接暴露到公网。题库和知识摘要需要人工审核；检索得分不是置信度。报告检查证据 ID，不保证结论的语义或技术正确性。

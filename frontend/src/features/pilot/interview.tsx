@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
+import { Bot, UserRound } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
@@ -45,6 +46,13 @@ export function Interview() {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [recording, setRecording] = useState(false)
+  const [contextOpen, setContextOpen] = useState(true)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const nearBottom = useRef(true)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el && nearBottom.current) el.scrollTop = el.scrollHeight
+  }, [session?.messages, busy])
   const recorder = useRef<MediaRecorder | null>(null)
   const stream = useRef<MediaStream | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -213,7 +221,10 @@ export function Interview() {
   return (
     <>
       <PilotHeader section='模拟面试' />
-      <Main className='flex min-h-0 flex-1 flex-col gap-4'>
+      <Main
+        fixed
+        className='flex min-h-0 flex-1 flex-col gap-4 lg:h-[calc(100dvh-4rem)]'
+      >
         <div className='flex flex-wrap items-start justify-between gap-3'>
           <div>
             <h1 className='text-2xl font-semibold tracking-tight'>模拟面试</h1>
@@ -253,10 +264,19 @@ export function Interview() {
             {pending && '。可使用相同请求重试，避免重复提交。'}
           </div>
         )}
-        <div className='grid min-h-[36rem] flex-1 overflow-hidden rounded-lg border lg:grid-cols-[minmax(0,1fr)_17rem]'>
-          <section className='flex min-w-0 flex-col'>
+        <div
+          className={`grid min-h-0 flex-1 overflow-hidden rounded-lg border ${contextOpen ? 'lg:grid-cols-[minmax(0,1fr)_17rem]' : ''}`}
+        >
+          <section className='flex min-h-0 min-w-0 flex-col'>
             <div className='flex items-center justify-between border-b px-4 py-3 text-sm'>
               <span className='font-medium'>面试对话</span>
+              <Button
+                variant='ghost'
+                size='sm'
+                onClick={() => setContextOpen(!contextOpen)}
+              >
+                {contextOpen ? '收起上下文' : '显示上下文'}
+              </Button>
               <span className='text-muted-foreground'>
                 {busy
                   ? `${busy}中 · 后端未提供分阶段事件`
@@ -266,7 +286,13 @@ export function Interview() {
               </span>
             </div>
             <div
-              className='flex-1 space-y-5 overflow-y-auto p-4'
+              ref={scrollRef}
+              onScroll={(e) => {
+                const el = e.currentTarget
+                nearBottom.current =
+                  el.scrollHeight - el.scrollTop - el.clientHeight < 80
+              }}
+              className='min-h-0 flex-1 space-y-5 overflow-y-auto p-4'
               aria-live='polite'
             >
               {!session && (
@@ -277,38 +303,59 @@ export function Interview() {
               {session?.messages.map((m) => (
                 <article
                   key={m.id}
-                  className='max-w-4xl border-b pb-4 last:border-0'
+                  className={`flex gap-3 ${m.speaker === 'student' ? 'ml-auto flex-row-reverse' : ''} max-w-3xl`}
                 >
-                  <div className='mb-2 text-xs font-medium text-muted-foreground'>
-                    {m.speaker === 'assistant' ? 'AI 面试官' : '我的回答'} ·{' '}
-                    {m.question_id}
+                  <div className='flex size-8 shrink-0 items-center justify-center rounded-full bg-muted'>
+                    {m.speaker === 'assistant' ? (
+                      <Bot size={16} />
+                    ) : (
+                      <UserRound size={16} />
+                    )}
                   </div>
-                  <div className='space-y-2 text-sm leading-7 break-words [&_a]:text-primary [&_a]:underline [&_code]:font-mono [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3'>
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {m.text}
-                    </ReactMarkdown>
-                  </div>
-                  {m.knowledge?.length > 0 && (
-                    <details className='mt-3 text-xs text-muted-foreground'>
-                      <summary className='cursor-pointer'>
-                        知识引用（{m.knowledge.length}）
-                      </summary>
-                      {m.knowledge.map((source) => (
-                        <div
-                          className='mt-2 rounded border p-2'
-                          key={source.id}
-                        >
-                          <div className='font-medium text-foreground'>
-                            {source.title}
+                  <div
+                    className={`min-w-0 rounded-lg px-4 py-3 ${m.speaker === 'student' ? 'bg-primary/10' : 'bg-muted/50'}`}
+                  >
+                    <div className='mb-2 text-xs font-medium text-muted-foreground'>
+                      {m.speaker === 'assistant' ? 'AI 面试官' : '我的回答'}
+                    </div>
+                    <div className='space-y-3 text-sm leading-7 break-words [&_a]:text-primary [&_a]:underline [&_code]:font-mono [&_li]:ml-5 [&_ol]:list-decimal [&_p]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-background [&_pre]:p-3 [&_ul]:list-disc'>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {m.text}
+                      </ReactMarkdown>
+                    </div>
+                    {m.speaker === 'student' && m.knowledge?.length > 0 && (
+                      <details className='mt-3 text-xs text-muted-foreground'>
+                        <summary className='cursor-pointer'>
+                          知识引用（{m.knowledge.length}）
+                        </summary>
+                        {m.knowledge.map((source) => (
+                          <div
+                            className='mt-2 rounded border p-2'
+                            key={source.id}
+                          >
+                            <div className='font-medium text-foreground'>
+                              {source.title}
+                            </div>
+                            {source.source.startsWith('https://') ? (
+                              <a
+                                className='underline'
+                                href={source.source}
+                                target='_blank'
+                                rel='noreferrer'
+                              >
+                                {source.source}
+                              </a>
+                            ) : (
+                              <div>{source.source}</div>
+                            )}
+                            <p className='mt-1 whitespace-pre-wrap'>
+                              {source.content}
+                            </p>
                           </div>
-                          <div>{source.source}</div>
-                          <p className='mt-1 whitespace-pre-wrap'>
-                            {source.content}
-                          </p>
-                        </div>
-                      ))}
-                    </details>
-                  )}
+                        ))}
+                      </details>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>
@@ -415,88 +462,86 @@ export function Interview() {
               </div>
             </div>
           </section>
-          <aside className='space-y-5 border-t bg-muted/20 p-4 text-sm lg:border-t-0 lg:border-l'>
-            <div>
-              <h2 className='font-semibold'>会话上下文</h2>
-              <p className='mt-1 text-xs text-muted-foreground'>
-                仅展示后端返回的信息
-              </p>
-            </div>
-            <div>
-              <p className='text-xs text-muted-foreground'>当前岗位</p>
-              <p className='mt-1'>
-                {
-                  roles.find((item) => item.id === (session?.role_id || role))
-                    ?.name
-                }
-              </p>
-            </div>
-            <div>
-              <p className='text-xs text-muted-foreground'>面试进度</p>
-              <p className='mt-1'>
-                {session
-                  ? `已完成 ${session.completed_questions} 题 · ${session.status === 'active' ? '进行中' : '已结束'}`
-                  : '尚未开始'}
-              </p>
-            </div>
-            <div>
-              <p className='text-xs text-muted-foreground'>当前题目 / 追问</p>
-              <p className='mt-1'>
-                {session?.current_question_id || '暂无'}
-                {active ? ` · 已追问 ${session.followups} 次` : ''}
-              </p>
-              <p className='mt-1 text-xs text-muted-foreground'>
-                题型及内部执行阶段未由接口提供
-              </p>
-            </div>
-            <div>
-              <p className='text-xs text-muted-foreground'>已回答的其他题目</p>
-              <p className='mt-1 break-all'>
-                {completed.length ? completed.join('、') : '暂无'}
-              </p>
-            </div>
-            <div>
-              <p className='text-xs text-muted-foreground'>会话编号</p>
-              <p className='mt-1 font-mono text-xs break-all'>
-                {session?.id || '暂无'}
-              </p>
-            </div>
-            {session && (
-              <div className='space-y-2 border-t pt-4'>
-                {session.messages.some((m) => m.speaker === 'student') && (
+          {contextOpen && (
+            <aside className='max-h-60 space-y-5 overflow-y-auto border-t bg-muted/20 p-4 text-sm lg:max-h-none lg:border-t-0 lg:border-l'>
+              <div>
+                <h2 className='font-semibold'>会话上下文</h2>
+                <p className='mt-1 text-xs text-muted-foreground'>
+                  仅展示后端返回的信息
+                </p>
+              </div>
+              <div>
+                <p className='text-xs text-muted-foreground'>当前岗位</p>
+                <p className='mt-1'>
+                  {
+                    roles.find((item) => item.id === (session?.role_id || role))
+                      ?.name
+                  }
+                </p>
+              </div>
+              <div>
+                <p className='text-xs text-muted-foreground'>面试进度</p>
+                <p className='mt-1'>
+                  {session
+                    ? `已完成 ${session.completed_questions} 题 · ${session.status === 'active' ? '进行中' : '已结束'}`
+                    : '尚未开始'}
+                </p>
+              </div>
+              <div>
+                <p className='text-xs text-muted-foreground'>当前题目 / 追问</p>
+                <p className='mt-1'>
+                  {active ? '当前问题' : '暂无'}
+                  {active ? ` · 已追问 ${session.followups} 次` : ''}
+                </p>
+                <p className='mt-1 text-xs text-muted-foreground'>
+                  题型及内部执行阶段未由接口提供
+                </p>
+              </div>
+              <div>
+                <p className='text-xs text-muted-foreground'>
+                  已回答的其他题目
+                </p>
+                <p className='mt-1 break-all'>
+                  {completed.length ? `已回答 ${completed.length} 题` : '暂无'}
+                </p>
+              </div>
+              {session && (
+                <div className='space-y-2 border-t pt-4'>
+                  {session.messages.some((m) => m.speaker === 'student') && (
+                    <Button
+                      className='w-full'
+                      variant='outline'
+                      disabled={locked}
+                      onClick={() => void finish()}
+                    >
+                      {active ? '结束并生成报告' : '生成或获取报告'}
+                    </Button>
+                  )}
+                  {!active && (
+                    <Button className='w-full' asChild>
+                      <Link to='/report' search={{ role, iid: session.id }}>
+                        查看报告
+                      </Link>
+                    </Button>
+                  )}
                   <Button
                     className='w-full'
-                    variant='outline'
+                    variant='ghost'
                     disabled={locked}
-                    onClick={() => void finish()}
+                    onClick={() => {
+                      setSession(null)
+                      sessionStorage.removeItem(sessionKey)
+                      setDraft('')
+                      setTranscript(null)
+                      setConfirmedId(undefined)
+                    }}
                   >
-                    {active ? '结束并生成报告' : '生成或获取报告'}
+                    开始另一场
                   </Button>
-                )}
-                {!active && (
-                  <Button className='w-full' asChild>
-                    <Link to='/report' search={{ role, iid: session.id }}>
-                      查看报告
-                    </Link>
-                  </Button>
-                )}
-                <Button
-                  className='w-full'
-                  variant='ghost'
-                  disabled={locked}
-                  onClick={() => {
-                    setSession(null)
-                    sessionStorage.removeItem(sessionKey)
-                    setDraft('')
-                    setTranscript(null)
-                    setConfirmedId(undefined)
-                  }}
-                >
-                  开始另一场
-                </Button>
-              </div>
-            )}
-          </aside>
+                </div>
+              )}
+            </aside>
+          )}
         </div>
       </Main>
     </>

@@ -7,7 +7,7 @@
 | 健康检查 | `GET /health` | 返回 `{"status":"ok"}`；不检查模型或外部 API。 |
 | 岗位 | `GET /roles` | 返回岗位 ID、名称、介绍、技术方向和标准。 |
 | 面试 | `POST /interviews` | `{"role_id":"cpp"}` 创建会话，201 返回 `id`、`current_question_id`、消息和状态。`web` 为另一岗位。 |
-| 面试 | `GET /interviews/{iid}` | 恢复会话、当前题目、消息和知识证据。 |
+| 面试 | `GET /interviews/{iid}` | 恢复会话、当前题目和消息；仅已成功回答的学生消息附知识证据，助理题目和追问不返回引用。 |
 | 面试 | `POST /interviews/{iid}/answers` | 提交回答并同步等待模型；文字示例 `{"request_id":"answer-1","question_id":"cpp-01","text":"我的回答"}`。`question_id` 使用会话实际返回值。 |
 | 面试 | `POST /interviews/{iid}/finish` | 完成面试并同步生成报告；没有回答会报错。四题全部完成后也需调用以生成待处理报告。 |
 | 面试 | `GET /interviews?role_id=cpp&limit=50&offset=0` | 查询历史；岗位可省略，limit 1–100，offset 非负。 |
@@ -42,3 +42,6 @@
 5. 调用 `POST /api/v1/interviews/{iid}/answers`，填写唯一 `request_id`、当前 `question_id`、确认后的 `text` 和返回的 `transcription_id`。实际请求会调用 DeepSeek；若失败或超时，先读取会话并按上方幂等规则重试。
 6. 可继续回答，或调用 `POST .../finish` 并查询 `GET .../report`；核对每条 `voice_observations.message_id` 对应自己的回答，查看清晰度、情绪和自信度的不可评估状态。`GET /interviews?role_id=...` 与 `GET /growth?role_id=...` 可核对记录。
 7. 通过操作系统或文件管理器处理自己录制的本地 WAV；服务器不会替你删除该源文件。检查麦克风权限、上传失败和报告重试的行为，记录实际观察，不要把一次测试当作模型准确率结论。
+
+
+009 起支持可选联网检索、上下文字节预算及避免提前泄露知识引用，详情见 [009 上下文与检索](009-context-and-search.md)。

@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request, UploadFile, File, Form, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, text
-from app import config, llm, knowledge, voice
+from app import config, llm, knowledge, voice, online_search
 from app.database import Base, Session, engine
 from app.models import Role, Question, Interview, Message, Report, Transcription, now
 from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut, KnowledgeOut, GrowthOut
@@ -76,12 +76,11 @@ def message_dict(m):
     return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'transcription_id':m.transcription_id,'created_at':m.created_at.isoformat(),'knowledge':json.loads(m.knowledge) if m.knowledge else []}
 def snapshot(db, interview):
     messages = ordered_messages(db, interview.id)
-    return {'id':interview.id,'role_id':interview.role_id,'status':interview.status,'completed_questions':min(interview.question_index,4),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < 4 else None,'messages':[message_dict(m) for m in messages]}
+    return {'id':interview.id,'role_id':interview.role_id,'status':interview.status,'completed_questions':min(interview.question_index,4),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < 4 else None,'messages':[{**message_dict(m), 'knowledge': json.loads(m.knowledge) if m.speaker == 'student' and m.knowledge else []} for m in messages]}
 def lock_db(db): db.execute(text('BEGIN IMMEDIATE'))
 def add_question(db, interview):
     q = db.get(Question,json.loads(interview.question_ids)[interview.question_index])
-    evidence=knowledge.search(interview.role_id,q.content+' '+q.points)
-    db.add(Message(id=uid(), interview_id=interview.id,question_id=q.id,speaker='assistant',text=q.content,knowledge=json.dumps(evidence,ensure_ascii=False)))
+    db.add(Message(id=uid(), interview_id=interview.id,question_id=q.id,speaker='assistant',text=q.content))
 def prompt(name): return (ROOT/'app/prompts'/name).read_text(encoding='utf-8')
 
 @app.get('/api/v1/health', tags=['健康检查'], summary='检查服务状态', description='仅表示进程可响应，不验证 DeepSeek 或语音模型。')
@@ -140,9 +139,12 @@ def answer(iid: str, body: AnswerIn):
         db.commit()
         q=db.get(Question,body.question_id); role=db.get(Role,interview.role_id)
         evidence=knowledge.search(role.id,q.content+' '+q.points+' '+body.text)
-        payload={'role':role.name,'question':q.content,'evaluation_points':q.evaluation,'knowledge':evidence,'conversation':[{'speaker':m.speaker,'text':m.text} for m in ordered_messages(db,iid) if m.question_id==q.id]}
+        question_text=q.content
+        payload={'role':role.name,'rubric':rubrics['roles'][role.id], 'question':q.content,'evaluation_points':q.evaluation, 'progress':{'completed_questions':interview.question_index,'followups':interview.followups}, 'conversation':[{'question_id':m.question_id,'speaker':m.speaker,'text':m.text} for m in ordered_messages(db,iid)]}
         db.close()
     try:
+        evidence += online_search.search(role.id, question_text)
+        payload['knowledge'] = evidence
         advice=llm.generate(prompt('interviewer.md'),payload,Advice)
         if advice.action=='followup' and not advice.followup.strip(): raise llm.ModelError('模型未提供有效追问')
     except llm.ModelError as exc:
@@ -154,14 +156,14 @@ def answer(iid: str, body: AnswerIn):
         # 后端控制追问上限和题目推进，模型只提出建议。
         if advice.action=='followup' and i.followups < config.MAX_FOLLOWUPS:
             i.followups+=1
-            db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.followup,knowledge=json.dumps(evidence,ensure_ascii=False)))
+            db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.followup))
         else:
             i.question_index+=1; i.followups=0
             if i.question_index < len(config.CATEGORIES): add_question(db,i)
             else: i.status='completed'; i.finished_at=now(); db.add(Report(interview_id=iid,status='pending',version=rubrics['version']))
         i.pending_request=None; db.flush()
         result=snapshot(db,i)
-        saved=db.scalar(select(Message).where(Message.interview_id==iid,Message.request_id==body.request_id)); saved.result=json.dumps(result,ensure_ascii=False)
+        saved=db.scalar(select(Message).where(Message.interview_id==iid,Message.request_id==body.request_id)); saved.knowledge=json.dumps(evidence,ensure_ascii=False); db.flush(); result=snapshot(db,i); saved.result=json.dumps(result,ensure_ascii=False)
         db.commit(); return result
 
 def generate_report(iid):
@@ -177,9 +179,9 @@ def generate_report(iid):
         evidence_by_id={}
         for m in msgs:
             q=db.get(Question,m.question_id)
-            for doc in knowledge.search(role.id,q.content+' '+q.points+' '+m.text,2): evidence_by_id[doc['id']]=doc
+            for doc in knowledge.search(role.id,q.content+' '+q.points+' '+m.text,2) + (json.loads(m.knowledge) if m.knowledge else []): evidence_by_id[doc['id']]=doc
         evidence=list(evidence_by_id.values())
-        payload={'role':role.name,'rubric':{'role':rubrics['roles'][role.id],'anchors':rubrics['score_anchors']},'knowledge':evidence,'messages':[message_dict(m) for m in all_msgs]}
+        payload={'role':role.name,'rubric':{'role':rubrics['roles'][role.id],'anchors':rubrics['score_anchors']},'knowledge':evidence,'messages':[{'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text} for m in all_msgs]}
         ids={m.id for m in msgs}; answered={m.question_id for m in msgs}; questions=json.loads(i.question_ids)
         voice_observations=[]
         for m in msgs:

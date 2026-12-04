@@ -11,3 +11,5 @@ BASE_URL = CONFIG.get('DEEPSEEK_BASE_URL', 'https://api.deepseek.com') or 'https
 MODEL = CONFIG.get('DEEPSEEK_MODEL', '') or ''
 MAX_FOLLOWUPS = 2
 CATEGORIES = ('technical', 'project', 'scenario', 'behavioral')
+# 默认关闭：开启后仅将题库问题发送到 Stack Exchange，不发送学生答案。
+ONLINE_SEARCH = (CONFIG.get('ONLINE_SEARCH_ENABLED', 'false') or '').lower() in ('1', 'true', 'yes')

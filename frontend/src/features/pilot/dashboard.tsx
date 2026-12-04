@@ -86,6 +86,16 @@ export function Dashboard() {
           </div>
         </div>
         {error && <p className='mt-4 text-sm text-destructive'>{error}</p>}
+        {!error && (
+          <div className='mt-5 flex flex-wrap gap-x-8 gap-y-2 border-b pb-4 text-sm'>
+            <p>
+              最近练习 <strong>{history.length}</strong> 场（最多显示 5 场）
+            </p>
+            <p>
+              已生成报告 <strong>{points.length}</strong> 份
+            </p>
+          </div>
+        )}
         <div className='mt-5 grid gap-6 lg:grid-cols-2'>
           <section>
             <h2 className='font-semibold'>近期趋势</h2>
@@ -114,7 +124,9 @@ export function Dashboard() {
               </div>
             ) : (
               <p className='py-14 text-center text-sm text-muted-foreground'>
-                {error ? '数据不可用' : '暂无真实报告数据'}
+                {error
+                  ? '数据不可用'
+                  : '完成面试并生成报告后，这里将显示成长趋势。'}
               </p>
             )}
           </section>
@@ -132,8 +144,10 @@ export function Dashboard() {
                         {item.created_at.slice(0, 10)} ·{' '}
                         {item.status === 'active' ? '进行中' : '已结束'}
                       </p>
-                      <p className='font-mono text-xs text-muted-foreground'>
-                        {item.id}
+                      <p className='text-xs text-muted-foreground'>
+                        {item.report_status === 'ready'
+                          ? '报告已生成'
+                          : '报告尚未生成'}
                       </p>
                     </div>
                     {item.report_status && (
@@ -147,7 +161,7 @@ export function Dashboard() {
                 ))
               ) : (
                 <p className='py-10 text-center text-sm text-muted-foreground'>
-                  {error ? '数据不可用' : '暂无面试记录'}
+                  {error ? '数据不可用' : '选择岗位开始首次模拟面试。'}
                 </p>
               )}
             </div>
