@@ -1,6 +1,24 @@
 # Interview Pilot
 
-面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、本地中文语音转写与确认、基于证据的评估报告、面试历史、成长数据及本地知识检索。SenseVoice 情绪标签作为未经校准的模型原始输出保留，不作为真实情绪或自信结论；语音清晰度评判和前端界面尚未实现。
+面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、本地中文语音转写与确认、基于证据的评估报告、面试历史、成长数据及本地知识检索。SenseVoice 情绪标签作为未经校准的模型原始输出保留，不作为真实情绪或自信结论；语音清晰度评判尚未实现；前端已提供未接入后端的视觉原型。
+
+## 前端视觉原型
+
+前端位于 `frontend/`，基于 [Shadcn Admin](https://github.com/satnaing/shadcn-admin) 的完整源码移植，来源 commit、MIT 许可和改动说明见 [上游来源](frontend/UPSTREAM.md) 与 [许可证](frontend/LICENSE)。保留上游 Vite、React、TypeScript、TanStack Router、Tailwind CSS、shadcn/ui、Radix UI 与 Recharts。五个中文原型主要通过组合原版布局和组件实现，并非直接保留完整的原版 Dashboard、Chats 等页面源码；与“最大限度继承原版页面”的贴合程度待人工视觉验收。已移除登录、用户管理等无关演示及开发工具覆盖层，没有自定义主题配色。
+
+本地开发需要 Node.js 24 和 Corepack（上游指定 pnpm 12.23.0；本机 Linux 已验证）：
+
+```bash
+cd frontend
+corepack pnpm install --frozen-lockfile
+corepack pnpm dev --host 127.0.0.1
+```
+
+打开命令输出的本地地址。原型使用 `src/features/pilot/demo-data.ts` 中的演示资料，不调用后端或付费模型；录音入口仅模拟转写确认，不会访问麦克风。浏览器录音到后端 PCM WAV 的实际转换仍待后续联调，方案见 [前端建议](docs/architecture/005-frontend-plan.md)。
+
+运行检查：`corepack pnpm build`（包含 TypeScript）、`corepack pnpm lint`、`corepack pnpm format:check` 和 `corepack pnpm test`。模板测试使用 Playwright Chromium，通常需先按 Playwright 文档安装浏览器；本机 NixOS 验证时设置 `VITEST_CHROME_PATH=/run/current-system/sw/bin/google-chrome VITEST_NO_SANDBOX=1`。项目还提供 `scripts/verify-prototype.mjs`：先启动前端，再按需设置 `PREVIEW_URL`、`CHROME_PATH`、`CHROME_NO_SANDBOX=1` 运行 `node scripts/verify-prototype.mjs`，检查五页、主题、手机布局和关键演示交互并输出截图。`knip` 在保留上游通用组件和依赖时会报告未使用项，当前不通过。
+
+真实浏览器截图：[原版 Dashboard](evidence/verification/006-visual/original-dashboard.png)、[原版 Chats](evidence/verification/006-visual/original-chats.png)、[移植版总览浅色](evidence/verification/006-visual/dashboard-light.png)、[评估报告深色](evidence/verification/006-visual/report-dark.png)、[手机面试页](evidence/verification/006-visual/interview-mobile.png)。其余页面的深浅及手机截图位于同一目录，均为演示数据。
 
 ## 环境与配置
 
