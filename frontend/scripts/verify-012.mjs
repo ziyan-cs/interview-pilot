@@ -40,7 +40,7 @@ try {
  const contacts=page.locator('main section > div').first().locator('button').filter({has:page.locator('img[src^="/avatars/interviewers/"]')})
  await page.getByRole('button',{name:/陈远.*C\+\+ 后端技术专家/}).waitFor()
  assert.equal(await contacts.count(),6)
- const names=await contacts.allTextContents();assert.deepEqual(names.map(x => x.trim()),['陈远C++ 后端技术专家','林清Web 前端技术负责人','周衡资深系统架构师','许程全栈开发工程师','苏宁技术招聘 HR','沈毅研发部门负责人'])
+ const names=await contacts.allTextContents();assert.deepEqual(names.map(x => x.trim()),['C++ 后端技术专家','Web 前端技术负责人','资深系统架构师','全栈开发工程师','技术招聘 HR','研发部门负责人'])
  for(const [i,id] of ['alex','claire','victor','ethan','grace','marcus'].entries()) assert((await contacts.nth(i).locator('img').getAttribute('src')).endsWith(`/${id}.png`))
  for(const [i,id] of ['alex','claire','victor','ethan','grace','marcus'].entries()) {
   await contacts.nth(i).click()

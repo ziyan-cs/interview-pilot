@@ -605,18 +605,18 @@ export function Interview() {
                         'bg-accent text-accent-foreground ring-1 ring-border'
                     )}
                     aria-pressed={selectedId === item.id}
+                    aria-label={`${item.name} · ${item.identity}`}
                     onClick={() => chooseProfile(item)}
                   >
                     <div className='flex min-w-0 items-center gap-2'>
                       <Avatar className='size-12 shrink-0'>
-                        <AvatarImage src={item.avatar} alt={item.name} />
-                        <AvatarFallback>{item.name.slice(0, 1)}</AvatarFallback>
+                        <AvatarImage src={item.avatar} alt='' />
+                        <AvatarFallback>
+                          {item.identity.slice(0, 1)}
+                        </AvatarFallback>
                       </Avatar>
                       <div className='min-w-0'>
-                        <span className='block truncate font-semibold'>
-                          {item.name}
-                        </span>
-                        <span className='block truncate text-muted-foreground group-hover:text-accent-foreground/90'>
+                        <span className='block truncate font-medium'>
                           {item.identity}
                         </span>
                       </div>
