@@ -1,300 +1,503 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
-import { ArrowLeft, Check, Mic, Send } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Badge } from '@/components/ui/badge'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
 import { Main } from '@/components/layout/main'
 import {
-  examples,
-  followup,
-  questions,
-  roles,
-  stageQuestions,
-  stages,
-  type RoleId,
-} from './demo-data'
+  type Answer,
+  type Session,
+  type Transcript,
+  json,
+  request,
+} from './api'
+import { toWav } from './audio'
+import { roles, type RoleId } from './demo-data'
 import { PilotHeader } from './shared'
 
-type Message = { from: 'interviewer' | 'student'; text: string }
+type Pending = { iid: string; body: Answer }
+const sessionKey = 'pilot-interview-id'
+const pendingKey = 'pilot-pending-answer'
+const draftKey = 'pilot-answer-draft'
+function readPending(): Pending | null {
+  try {
+    return JSON.parse(
+      sessionStorage.getItem(pendingKey) || 'null'
+    ) as Pending | null
+  } catch {
+    return null
+  }
+}
+const message = (e: unknown) =>
+  e instanceof Error ? e.message : '请求失败，请重试。'
+
 export function Interview() {
-  const { role } = useSearch({ from: '/_authenticated/interview/' })
-  const [selectedRole, setSelectedRole] = useState<RoleId>(role)
-  const [stage, setStage] = useState(0)
-  const [messages, setMessages] = useState<Message[]>([
-    { from: 'interviewer', text: questions[role] },
-  ])
-  const [input, setInput] = useState('')
-  const [dialog, setDialog] = useState(false)
-  const [preview, setPreview] = useState('')
-  const [showChat, setShowChat] = useState(true)
-  const roleInfo = roles.find((item) => item.id === selectedRole)!
-  function switchRole(next: RoleId) {
-    setSelectedRole(next)
-    setStage(0)
-    setMessages([{ from: 'interviewer', text: questions[next] }])
-    setInput('')
-    setShowChat(true)
+  const search = useSearch({ from: '/_authenticated/interview/' })
+  const [role, setRole] = useState<RoleId>(search.role)
+  const [session, setSession] = useState<Session | null>(null)
+  const [draft, setDraft] = useState(
+    () => sessionStorage.getItem(draftKey) || ''
+  )
+  const [pending, setPending] = useState<Pending | null>(readPending)
+  const [transcript, setTranscript] = useState<Transcript | null>(null)
+  const [confirmedId, setConfirmedId] = useState<string | undefined>()
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const [recording, setRecording] = useState(false)
+  const recorder = useRef<MediaRecorder | null>(null)
+  const stream = useRef<MediaStream | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    sessionStorage.setItem(draftKey, draft)
+  }, [draft])
+  useEffect(() => {
+    const id = sessionStorage.getItem(sessionKey)
+    if (id)
+      request<Session>(`/interviews/${encodeURIComponent(id)}`)
+        .then((data) => {
+          setSession(data)
+          setRole(data.role_id as RoleId)
+        })
+        .catch((e: unknown) => setError(message(e)))
+    return () => {
+      if (timer.current) clearTimeout(timer.current)
+      if (recorder.current?.state === 'recording') {
+        recorder.current.onstop = null
+        recorder.current.stop()
+      }
+      stream.current?.getTracks().forEach((track) => track.stop())
+    }
+  }, [])
+  async function start() {
+    setError('')
+    setBusy('创建面试')
+    try {
+      const data = await request<Session>(
+        '/interviews',
+        json({ role_id: role })
+      )
+      setSession(data)
+      sessionStorage.setItem(sessionKey, data.id)
+      setDraft('')
+      setPending(null)
+      sessionStorage.removeItem(pendingKey)
+      setConfirmedId(undefined)
+      setTranscript(null)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy('')
+    }
   }
-  function send(event: React.FormEvent) {
-    event.preventDefault()
-    const text = input.trim()
-    if (!text) return
-    setMessages((old) => [
-      ...old,
-      { from: 'student', text },
-      { from: 'interviewer', text: followup },
-    ])
-    setInput('')
+  async function send(item: Pending) {
+    setError('')
+    setBusy('提交回答')
+    setPending(item)
+    sessionStorage.setItem(pendingKey, JSON.stringify(item))
+    try {
+      const data = await request<Session>(
+        `/interviews/${encodeURIComponent(item.iid)}/answers`,
+        json(item.body)
+      )
+      setSession(data)
+      setDraft('')
+      setPending(null)
+      sessionStorage.removeItem(pendingKey)
+      setConfirmedId(undefined)
+      setTranscript(null)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy('')
+    }
   }
-  function nextQuestion() {
-    if (stage >= stages.length - 1) return
-    const next = stage + 1
-    setStage(next)
-    setMessages((old) => [
-      ...old,
-      { from: 'interviewer', text: stageQuestions[next] },
-    ])
+  async function transcribe(file: File) {
+    if (!session?.current_question_id) return
+    if (file.size > 24 * 1024 * 1024) {
+      setError('音频不能超过 24 MiB。')
+      return
+    }
+    setBusy('语音转写')
+    setError('')
+    const form = new FormData()
+    form.append('audio', file)
+    form.append('question_id', session.current_question_id)
+    try {
+      const result = await request<Transcript>(
+        `/interviews/${encodeURIComponent(session.id)}/transcriptions`,
+        { method: 'POST', body: form }
+      )
+      setTranscript(result)
+      setDraft(result.text)
+      setConfirmedId(undefined)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy('')
+    }
   }
+  async function startRecording() {
+    setError('')
+    try {
+      const media = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream.current = media
+      const rec = new MediaRecorder(media)
+      recorder.current = rec
+      const chunks: Blob[] = []
+      rec.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data)
+      }
+      rec.onstop = () => {
+        if (timer.current) clearTimeout(timer.current)
+        media.getTracks().forEach((track) => track.stop())
+        stream.current = null
+        setRecording(false)
+        setBusy('处理录音')
+        void toWav(new Blob(chunks, { type: rec.mimeType }))
+          .then(transcribe)
+          .catch((e: unknown) => {
+            setBusy('')
+            setError(message(e))
+          })
+      }
+      rec.start()
+      setRecording(true)
+      timer.current = setTimeout(() => {
+        if (rec.state === 'recording') rec.stop()
+      }, 120000)
+    } catch (e) {
+      stream.current?.getTracks().forEach((track) => track.stop())
+      setError(message(e))
+    }
+  }
+  async function finish() {
+    if (!session) return
+    setError('')
+    setBusy('生成报告')
+    try {
+      await request(`/interviews/${encodeURIComponent(session.id)}/finish`, {
+        method: 'POST',
+      })
+      setSession(
+        await request<Session>(`/interviews/${encodeURIComponent(session.id)}`)
+      )
+    } catch (e) {
+      setError(message(e))
+      try {
+        setSession(
+          await request<Session>(
+            `/interviews/${encodeURIComponent(session.id)}`
+          )
+        )
+      } catch {
+        /* 保留当前状态 */
+      }
+    } finally {
+      setBusy('')
+    }
+  }
+  const active = session?.status === 'active'
+  const locked = !!busy || recording || !!pending
+  const completed = [
+    ...new Set(
+      session?.messages
+        .filter(
+          (m) =>
+            m.speaker === 'student' &&
+            m.question_id !== session.current_question_id
+        )
+        .map((m) => m.question_id) || []
+    ),
+  ]
   return (
     <>
       <PilotHeader section='模拟面试' />
-      <Main fixed>
-        <section className='flex h-full gap-6'>
-          <div
-            className={cn(
-              'flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80',
-              showChat && 'hidden sm:flex'
-            )}
-          >
-            <div className='sticky top-0 z-10 -mx-4 bg-background px-4 pb-3 shadow-md sm:static sm:z-auto sm:mx-0 sm:p-0 sm:shadow-none'>
-              <div className='flex items-center justify-between py-2'>
-                <h1 className='text-2xl font-bold'>面试工作台</h1>
-                <Badge variant='secondary'>演示</Badge>
-              </div>
-              <p className='text-sm text-muted-foreground'>
-                选择岗位，开始一次模拟练习。
-              </p>
-            </div>
-            <ScrollArea className='-mx-3 h-full p-3'>
-              <div className='space-y-1'>
-                {roles.map((item) => (
-                  <button
-                    key={item.id}
-                    type='button'
-                    onClick={() => switchRole(item.id)}
-                    className={cn(
-                      'flex w-full rounded-md px-2 py-3 text-start text-sm hover:bg-accent hover:text-accent-foreground',
-                      selectedRole === item.id && 'bg-muted'
-                    )}
-                  >
-                    <div className='flex gap-3'>
-                      <Avatar>
-                        <AvatarFallback>
-                          {item.id === 'cpp' ? 'C++' : 'Web'}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <p className='font-medium'>{item.short}</p>
-                        <p className='mt-1 text-xs text-muted-foreground'>
-                          {item.topics}
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-              <Separator className='my-4' />
-              <div className='px-2'>
-                <div className='flex justify-between text-sm'>
-                  <span className='font-medium'>面试进度</span>
-                  <span className='text-muted-foreground'>{stage + 1} / 4</span>
-                </div>
-                <div className='mt-3 h-2 overflow-hidden rounded-full bg-muted'>
-                  <div
-                    className='h-full bg-primary'
-                    style={{ width: `${(stage + 1) * 25}%` }}
-                  />
-                </div>
-                <div className='mt-4 space-y-4'>
-                  {stages.map((item, i) => (
-                    <div
-                      key={item.title}
-                      className='flex items-start gap-3 text-sm'
-                    >
-                      <div className='flex size-6 shrink-0 items-center justify-center rounded-full border text-xs'>
-                        {i < stage ? <Check className='size-3' /> : i + 1}
-                      </div>
-                      <div>
-                        <p className='font-medium'>{item.title}</p>
-                        <p className='text-xs text-muted-foreground'>
-                          {i === stage
-                            ? '当前问题'
-                            : i < stage
-                              ? '已完成'
-                              : '未开始'}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </ScrollArea>
+      <Main className='flex min-h-0 flex-1 flex-col gap-4'>
+        <div className='flex flex-wrap items-start justify-between gap-3'>
+          <div>
+            <h1 className='text-2xl font-semibold tracking-tight'>模拟面试</h1>
+            <p className='text-sm text-muted-foreground'>
+              真实面试会话 · 回答与报告由后端调用模型
+            </p>
           </div>
-          <div
-            className={cn(
-              'flex w-full flex-1 flex-col rounded-md border bg-background shadow-xs',
-              !showChat && 'hidden sm:flex'
-            )}
-          >
-            <div className='mb-1 flex flex-none items-center justify-between gap-3 bg-card p-4 shadow-lg sm:rounded-t-md'>
-              <div className='flex items-center gap-3'>
-                <Button
-                  size='icon'
-                  variant='ghost'
-                  className='sm:hidden'
-                  aria-label='查看面试进度'
-                  onClick={() => setShowChat(false)}
-                >
-                  <ArrowLeft />
-                </Button>
-                <Avatar className='size-9 lg:size-11'>
-                  <AvatarFallback>AI</AvatarFallback>
-                </Avatar>
-                <div>
-                  <p className='text-sm font-medium lg:text-base'>AI 面试官</p>
-                  <p className='text-xs text-muted-foreground'>
-                    {roleInfo.short} · 第 {stage + 1} 题 / 共 4 题
-                  </p>
-                </div>
-              </div>
-              <Button size='sm' variant='outline' asChild>
-                <Link to='/report' search={{ role: selectedRole }}>
-                  结束面试
-                </Link>
+          {!session && (
+            <div className='flex gap-2'>
+              <select
+                aria-label='选择岗位'
+                className='rounded-md border bg-background px-3 text-sm'
+                value={role}
+                onChange={(e) => setRole(e.target.value as RoleId)}
+              >
+                {roles.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                disabled={!!busy || !!pending}
+                onClick={() => void start()}
+              >
+                开始面试
               </Button>
             </div>
-            <div className='flex min-h-0 flex-1 flex-col gap-2 rounded-md px-4 pb-4'>
-              <div className='flex flex-1 flex-col gap-4 overflow-y-auto py-4'>
-                <p className='text-center text-xs text-muted-foreground'>
-                  演示对话 · 不会发送给模型或保存
-                </p>
-                {messages.map((message, i) => (
-                  <div
-                    key={`${i}-${message.from}`}
-                    className={cn(
-                      'max-w-96 px-3 py-2 text-sm wrap-break-word shadow-lg',
-                      message.from === 'student'
-                        ? 'self-end rounded-[16px_16px_0_16px] bg-primary/90 text-primary-foreground'
-                        : 'self-start rounded-[16px_16px_16px_0] bg-muted'
-                    )}
-                  >
-                    {message.text}
-                  </div>
-                ))}
-              </div>
-              <div className='flex justify-end'>
-                <Button
-                  size='sm'
-                  variant='ghost'
-                  onClick={nextQuestion}
-                  disabled={stage === 3}
-                >
-                  下一题（演示）
-                </Button>
-              </div>
-              <form onSubmit={send} className='flex w-full flex-none gap-2'>
-                <div className='flex flex-1 items-center gap-2 rounded-md border border-input bg-card px-2 py-1 focus-within:ring-1 focus-within:ring-ring'>
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    size='icon'
-                    aria-label='录音入口'
-                    onClick={() => {
-                      setPreview('')
-                      setDialog(true)
-                    }}
-                  >
-                    <Mic className='size-4' />
-                  </Button>
-                  <label className='flex-1'>
-                    <span className='sr-only'>输入回答</span>
-                    <input
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      placeholder='输入你的回答…'
-                      className='h-8 w-full bg-inherit text-sm focus-visible:outline-hidden'
-                    />
-                  </label>
-                  <Button
-                    type='submit'
-                    variant='ghost'
-                    size='icon'
-                    aria-label='发送回答'
-                  >
-                    <Send className='size-4' />
-                  </Button>
-                </div>
-              </form>
-            </div>
+          )}
+        </div>
+        {error && (
+          <div
+            role='alert'
+            className='rounded-md border border-destructive/40 p-3 text-sm text-destructive'
+          >
+            {error}
+            {pending && '。可使用相同请求重试，避免重复提交。'}
           </div>
-        </section>
-        <Dialog open={dialog} onOpenChange={setDialog}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>语音回答</DialogTitle>
-              <DialogDescription>
-                当前为演示模式，不会访问麦克风或上传音频。可查看示例转写并确认文字。
-              </DialogDescription>
-            </DialogHeader>
-            {preview ? (
-              <>
-                <label htmlFor='transcript' className='text-sm font-medium'>
-                  检查并修改转写
-                </label>
-                <Textarea
-                  id='transcript'
-                  value={preview}
-                  onChange={(e) => setPreview(e.target.value)}
-                />
-                <DialogFooter>
-                  <Button variant='outline' onClick={() => setPreview('')}>
-                    重新查看
-                  </Button>
+        )}
+        <div className='grid min-h-[36rem] flex-1 overflow-hidden rounded-lg border lg:grid-cols-[minmax(0,1fr)_17rem]'>
+          <section className='flex min-w-0 flex-col'>
+            <div className='flex items-center justify-between border-b px-4 py-3 text-sm'>
+              <span className='font-medium'>面试对话</span>
+              <span className='text-muted-foreground'>
+                {busy
+                  ? `${busy}中 · 后端未提供分阶段事件`
+                  : session
+                    ? '等待操作'
+                    : '尚未开始'}
+              </span>
+            </div>
+            <div
+              className='flex-1 space-y-5 overflow-y-auto p-4'
+              aria-live='polite'
+            >
+              {!session && (
+                <p className='py-16 text-center text-sm text-muted-foreground'>
+                  选择岗位并开始面试。回答提交后将发送至后端配置的模型服务。
+                </p>
+              )}
+              {session?.messages.map((m) => (
+                <article
+                  key={m.id}
+                  className='max-w-4xl border-b pb-4 last:border-0'
+                >
+                  <div className='mb-2 text-xs font-medium text-muted-foreground'>
+                    {m.speaker === 'assistant' ? 'AI 面试官' : '我的回答'} ·{' '}
+                    {m.question_id}
+                  </div>
+                  <div className='space-y-2 text-sm leading-7 break-words [&_a]:text-primary [&_a]:underline [&_code]:font-mono [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3'>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {m.text}
+                    </ReactMarkdown>
+                  </div>
+                  {m.knowledge?.length > 0 && (
+                    <details className='mt-3 text-xs text-muted-foreground'>
+                      <summary className='cursor-pointer'>
+                        知识引用（{m.knowledge.length}）
+                      </summary>
+                      {m.knowledge.map((source) => (
+                        <div
+                          className='mt-2 rounded border p-2'
+                          key={source.id}
+                        >
+                          <div className='font-medium text-foreground'>
+                            {source.title}
+                          </div>
+                          <div>{source.source}</div>
+                          <p className='mt-1 whitespace-pre-wrap'>
+                            {source.content}
+                          </p>
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                </article>
+              ))}
+            </div>
+            <div className='border-t bg-background p-4'>
+              <div className='mb-2 flex flex-wrap gap-2 text-xs text-muted-foreground'>
+                <span>文字回答上限 10,000 字</span>
+                <span>·</span>
+                <span>录音仅本地转写，确认发送后文本会交给模型</span>
+              </div>
+              <Textarea
+                aria-label='回答内容'
+                placeholder={
+                  active
+                    ? '输入回答，支持 Markdown 和代码'
+                    : '开始面试后输入回答'
+                }
+                value={draft}
+                maxLength={10000}
+                disabled={!active || locked}
+                onChange={(e) => setDraft(e.target.value)}
+                className='min-h-24 resize-y'
+              />
+              {transcript && !confirmedId && (
+                <div className='mt-2 flex items-center gap-3 text-sm'>
+                  <span>请检查并编辑转写文本，然后确认。</span>
                   <Button
-                    onClick={() => {
-                      setInput(preview)
-                      setDialog(false)
-                    }}
+                    size='sm'
+                    variant='outline'
+                    disabled={!draft.trim()}
+                    onClick={() => setConfirmedId(transcript.id)}
                   >
                     确认转写
                   </Button>
-                </DialogFooter>
-              </>
-            ) : (
-              <DialogFooter>
-                <Button variant='outline' onClick={() => setDialog(false)}>
-                  取消
+                </div>
+              )}
+              {confirmedId && (
+                <p className='mt-2 text-xs text-muted-foreground'>
+                  已确认转写，可继续编辑，发送后关联此转写记录。
+                </p>
+              )}
+              <div className='mt-3 flex flex-wrap items-center gap-2'>
+                <Button
+                  variant='outline'
+                  size='sm'
+                  disabled={!active || !!busy || !!pending}
+                  onClick={() =>
+                    recording ? recorder.current?.stop() : void startRecording()
+                  }
+                >
+                  {recording ? '停止录音' : '开始录音'}
                 </Button>
-                <Button onClick={() => setPreview(examples[selectedRole])}>
-                  查看示例转写
+                <label
+                  className={`inline-flex h-8 items-center rounded-md border px-3 text-xs ${!active || locked ? 'pointer-events-none opacity-50' : 'cursor-pointer hover:bg-accent'}`}
+                >
+                  上传 WAV
+                  <input
+                    className='sr-only'
+                    type='file'
+                    accept='.wav,audio/wav'
+                    disabled={!active || locked}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) void transcribe(file)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+                <span className='flex-1' />
+                {pending ? (
+                  <Button
+                    size='sm'
+                    disabled={!!busy || !session || pending.iid !== session.id}
+                    onClick={() => void send(pending)}
+                  >
+                    重试提交
+                  </Button>
+                ) : (
+                  <Button
+                    size='sm'
+                    disabled={
+                      !active ||
+                      locked ||
+                      !draft.trim() ||
+                      (!!transcript && !confirmedId)
+                    }
+                    onClick={() => {
+                      if (session?.current_question_id)
+                        void send({
+                          iid: session.id,
+                          body: {
+                            request_id: crypto.randomUUID(),
+                            question_id: session.current_question_id,
+                            text: draft,
+                            ...(confirmedId
+                              ? { transcription_id: confirmedId }
+                              : {}),
+                          },
+                        })
+                    }}
+                  >
+                    发送回答
+                  </Button>
+                )}
+              </div>
+            </div>
+          </section>
+          <aside className='space-y-5 border-t bg-muted/20 p-4 text-sm lg:border-t-0 lg:border-l'>
+            <div>
+              <h2 className='font-semibold'>会话上下文</h2>
+              <p className='mt-1 text-xs text-muted-foreground'>
+                仅展示后端返回的信息
+              </p>
+            </div>
+            <div>
+              <p className='text-xs text-muted-foreground'>当前岗位</p>
+              <p className='mt-1'>
+                {
+                  roles.find((item) => item.id === (session?.role_id || role))
+                    ?.name
+                }
+              </p>
+            </div>
+            <div>
+              <p className='text-xs text-muted-foreground'>面试进度</p>
+              <p className='mt-1'>
+                {session
+                  ? `已完成 ${session.completed_questions} 题 · ${session.status === 'active' ? '进行中' : '已结束'}`
+                  : '尚未开始'}
+              </p>
+            </div>
+            <div>
+              <p className='text-xs text-muted-foreground'>当前题目 / 追问</p>
+              <p className='mt-1'>
+                {session?.current_question_id || '暂无'}
+                {active ? ` · 已追问 ${session.followups} 次` : ''}
+              </p>
+              <p className='mt-1 text-xs text-muted-foreground'>
+                题型及内部执行阶段未由接口提供
+              </p>
+            </div>
+            <div>
+              <p className='text-xs text-muted-foreground'>已回答的其他题目</p>
+              <p className='mt-1 break-all'>
+                {completed.length ? completed.join('、') : '暂无'}
+              </p>
+            </div>
+            <div>
+              <p className='text-xs text-muted-foreground'>会话编号</p>
+              <p className='mt-1 font-mono text-xs break-all'>
+                {session?.id || '暂无'}
+              </p>
+            </div>
+            {session && (
+              <div className='space-y-2 border-t pt-4'>
+                {session.messages.some((m) => m.speaker === 'student') && (
+                  <Button
+                    className='w-full'
+                    variant='outline'
+                    disabled={locked}
+                    onClick={() => void finish()}
+                  >
+                    {active ? '结束并生成报告' : '生成或获取报告'}
+                  </Button>
+                )}
+                {!active && (
+                  <Button className='w-full' asChild>
+                    <Link to='/report' search={{ role, iid: session.id }}>
+                      查看报告
+                    </Link>
+                  </Button>
+                )}
+                <Button
+                  className='w-full'
+                  variant='ghost'
+                  disabled={locked}
+                  onClick={() => {
+                    setSession(null)
+                    sessionStorage.removeItem(sessionKey)
+                    setDraft('')
+                    setTranscript(null)
+                    setConfirmedId(undefined)
+                  }}
+                >
+                  开始另一场
                 </Button>
-              </DialogFooter>
+              </div>
             )}
-          </DialogContent>
-        </Dialog>
+          </aside>
+        </div>
       </Main>
     </>
   )

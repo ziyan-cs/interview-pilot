@@ -1,130 +1,113 @@
-import { useState } from 'react'
-import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
-import { Badge } from '@/components/ui/badge'
+import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { Main } from '@/components/layout/main'
-import { records, roles, type RoleId } from './demo-data'
-import { PageHeading, PilotHeader } from './shared'
+import { request } from './api'
+import { type GrowthPoint } from './dashboard'
+import { roles, type RoleId } from './demo-data'
+import { PilotHeader } from './shared'
 
 export function Growth() {
   const [role, setRole] = useState<RoleId>('cpp')
-  const filtered = records.filter((item) => item.role === role)
-  const chart = [...filtered]
-    .reverse()
-    .map((item) => ({ name: item.date, score: item.score }))
+  const [points, setPoints] = useState<GrowthPoint[]>([])
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    setPoints([])
+    setError('')
+    request<{ points: GrowthPoint[] }>(`/growth?role_id=${role}`)
+      .then((data) => {
+        if (live) setPoints(data.points)
+      })
+      .catch(() => {
+        if (live) setError('无法加载成长记录，请检查后端服务。')
+      })
+    return () => {
+      live = false
+    }
+  }, [role])
   return (
     <>
       <PilotHeader section='成长中心' />
       <Main>
-        <PageHeading
-          title='成长中心'
-          description='回顾练习过程，观察同一岗位的变化。'
-        />
-        <div className='mb-4 flex flex-wrap items-center justify-between gap-3'>
+        <div className='flex items-center justify-between gap-4'>
           <div>
-            <p className='text-sm font-medium'>岗位筛选</p>
-            <p className='text-xs text-muted-foreground'>
-              不同评分标准版本不直接比较
+            <h1 className='text-2xl font-semibold'>成长中心</h1>
+            <p className='text-sm text-muted-foreground'>
+              已生成报告的历史记录，不同评分标准版本不宜直接比较。
             </p>
           </div>
-          <Select value={role} onValueChange={(v) => setRole(v as RoleId)}>
-            <SelectTrigger className='w-56' aria-label='筛选岗位'>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {roles.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.short}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <select
+            aria-label='选择岗位'
+            value={role}
+            onChange={(e) => setRole(e.target.value as RoleId)}
+            className='rounded-md border bg-background p-2 text-sm'
+          >
+            {roles.map((r) => (
+              <option value={r.id} key={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
         </div>
-        <Card>
-          <CardHeader>
-            <CardTitle>成长趋势</CardTitle>
-            <CardDescription>演示数据 · 评分标准 2.0</CardDescription>
-          </CardHeader>
-          <CardContent className='ps-2'>
-            <ResponsiveContainer width='100%' height={300}>
-              <BarChart data={chart}>
-                <XAxis
-                  dataKey='name'
-                  stroke='#888888'
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  stroke='#888888'
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Bar
-                  dataKey='score'
-                  fill='currentColor'
-                  radius={[4, 4, 0, 0]}
-                  className='fill-primary'
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-        <Card className='mt-4'>
-          <CardHeader>
-            <CardTitle>练习记录</CardTitle>
-            <CardDescription>最近的模拟面试 · 演示数据</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>练习编号</TableHead>
-                  <TableHead>日期</TableHead>
-                  <TableHead>重点</TableHead>
-                  <TableHead>时长</TableHead>
-                  <TableHead className='text-right'>评分</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className='font-medium'>{item.id}</TableCell>
-                    <TableCell>{item.date}</TableCell>
-                    <TableCell>{item.focus}</TableCell>
-                    <TableCell>{item.duration}</TableCell>
-                    <TableCell className='text-right'>
-                      <Badge variant='secondary'>{item.score} 分</Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        {error && <p className='mt-4 text-sm text-destructive'>{error}</p>}
+        {points.length ? (
+          <>
+            <div className='mt-8 h-56'>
+              <ResponsiveContainer width='100%' height='100%'>
+                <LineChart data={points}>
+                  <XAxis
+                    dataKey='finished_at'
+                    tickFormatter={(v: string) => v?.slice(5, 10) || ''}
+                    fontSize={11}
+                  />
+                  <YAxis domain={[0, 100]} width={30} fontSize={11} />
+                  <Tooltip />
+                  <Line
+                    dataKey='overall_score'
+                    name='综合评分'
+                    stroke='var(--primary)'
+                    strokeWidth={2}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+            <div className='mt-5 divide-y border-t'>
+              {[...points].reverse().map((p) => (
+                <div
+                  className='flex justify-between gap-4 py-3 text-sm'
+                  key={p.interview_id}
+                >
+                  <div>
+                    {p.finished_at?.slice(0, 10) || '日期未知'} ·{' '}
+                    {p.overall_score} 分{' '}
+                    <span className='text-muted-foreground'>
+                      （标准 {p.rubric_version}）
+                    </span>
+                  </div>
+                  <Link
+                    className='text-primary underline'
+                    to='/report'
+                    search={{ role, iid: p.interview_id }}
+                  >
+                    查看报告
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className='py-16 text-center text-sm text-muted-foreground'>
+            {error ? '数据不可用' : '暂无真实报告数据'}
+          </p>
+        )}
       </Main>
     </>
   )

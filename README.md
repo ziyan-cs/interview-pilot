@@ -1,12 +1,12 @@
 # Interview Pilot
 
-面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、本地中文语音转写与确认、基于证据的评估报告、面试历史、成长数据及本地知识检索。SenseVoice 情绪标签作为未经校准的模型原始输出保留，不作为真实情绪或自信结论；语音清晰度评判尚未实现；前端已提供未接入后端的视觉原型。
+面向 IT 专业学生的中文 AI 面试与学习辅助工具。本地单用户后端已支持 C++ 后端和 Web 前端两个岗位：各 10 道待人工审核的初始题目，文字面试和追问、本地中文语音转写与确认、基于证据的评估报告、面试历史、成长数据及本地知识检索。SenseVoice 情绪标签作为未经校准的模型原始输出保留，不作为真实情绪或自信结论；语音清晰度评判尚未实现；前端已实现后端 API 对接，浏览器端录音及完整交互仍待人工联调验收。
 
-## 前端视觉原型
+## 前端工作台
 
-前端位于 `frontend/`，基于 [Shadcn Admin](https://github.com/satnaing/shadcn-admin) 的完整源码移植，来源 commit、MIT 许可和改动说明见 [上游来源](frontend/UPSTREAM.md) 与 [许可证](frontend/LICENSE)。保留上游 Vite、React、TypeScript、TanStack Router、Tailwind CSS、shadcn/ui、Radix UI 与 Recharts。五个中文原型主要通过组合原版布局和组件实现，并非直接保留完整的原版 Dashboard、Chats 等页面源码；与“最大限度继承原版页面”的贴合程度待人工视觉验收。已移除登录、用户管理等无关演示及开发工具覆盖层，没有自定义主题配色。
+前端位于 `frontend/`，沿用 [Shadcn Admin](https://github.com/satnaing/shadcn-admin) 移植源码及 Sidebar、组件与折叠逻辑；来源 commit 和 MIT 许可见 [上游来源](frontend/UPSTREAM.md) 和 [许可证](frontend/LICENSE)。总览、面试、报告、成长与知识检索使用后端数据，暂无数据时显示空状态。Inter、Noto Sans SC、JetBrains Mono 随前端构建打包；支持浅色、深色和跟随系统。
 
-本地开发需要 Node.js 24 和 Corepack（上游指定 pnpm 12.23.0；本机 Linux 已验证）：
+本地开发需要 Node.js 24 和 Corepack（上游指定 pnpm 12.23.0；本机 Linux 已验证）。先按下文启动后端，再另开终端：
 
 ```bash
 cd frontend
@@ -14,11 +14,9 @@ corepack pnpm install --frozen-lockfile
 corepack pnpm dev --host 127.0.0.1
 ```
 
-打开命令输出的本地地址。原型使用 `src/features/pilot/demo-data.ts` 中的演示资料，不调用后端或付费模型；录音入口仅模拟转写确认，不会访问麦克风。浏览器录音到后端 PCM WAV 的实际转换仍待后续联调，方案见 [前端建议](docs/architecture/005-frontend-plan.md)。
+开发服务器将 `/api/v1` 代理至 `http://127.0.0.1:8000`；生产环境默认请求同源 API，可构建前设置 `VITE_API_BASE_URL` 指定后端，跨域部署需另行配置服务端跨域策略。浏览器录音需要麦克风权限和安全上下文；录音转换成 16 kHz PCM WAV 后送到本地后端识别，上传则要求符合下文的 WAV 约束。请先编辑并确认转写，再主动发送；回答和生成报告会调用付费模型，发送文本及相关知识片段。失败回答保留原请求用于重试，页面草稿与待重试请求暂存在当前浏览器的 sessionStorage，关闭标签页后可能丢失。浏览器录音、失败恢复及完整联调尚待人工验收。
 
-运行检查：`corepack pnpm build`（包含 TypeScript）、`corepack pnpm lint`、`corepack pnpm format:check` 和 `corepack pnpm test`。模板测试使用 Playwright Chromium，通常需先按 Playwright 文档安装浏览器；本机 NixOS 验证时设置 `VITEST_CHROME_PATH=/run/current-system/sw/bin/google-chrome VITEST_NO_SANDBOX=1`。项目还提供 `scripts/verify-prototype.mjs`：先启动前端，再按需设置 `PREVIEW_URL`、`CHROME_PATH`、`CHROME_NO_SANDBOX=1` 运行 `node scripts/verify-prototype.mjs`，检查五页、主题、手机布局和关键演示交互并输出截图。`knip` 在保留上游通用组件和依赖时会报告未使用项，当前不通过。
-
-真实浏览器截图：[原版 Dashboard](evidence/verification/006-visual/original-dashboard.png)、[原版 Chats](evidence/verification/006-visual/original-chats.png)、[移植版总览浅色](evidence/verification/006-visual/dashboard-light.png)、[评估报告深色](evidence/verification/006-visual/report-dark.png)、[手机面试页](evidence/verification/006-visual/interview-mobile.png)。其余页面的深浅及手机截图位于同一目录，均为演示数据。
+验证前端类型与构建：`corepack pnpm build`。本轮没有运行浏览器视觉检查、真人录音或真实模型调用；006 的历史截图保留在 `evidence/verification/006-visual/`，不代表当前页面。模型输入、结构校验和注入风险见 [AI 交互审查](docs/architecture/007-ai-interaction.md)。
 
 ## 环境与配置
 
@@ -96,7 +94,7 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 5. `GET /api/v1/interviews/{iid}/report` 查看报告；失败时可调用 `POST /api/v1/interviews/{iid}/report/retry`。`GET /api/v1/interviews/{iid}` 恢复会话，`GET /api/v1/interviews?role_id=cpp` 查看历史，`GET /api/v1/growth?role_id=cpp` 查看按标准版本标注的成长分数。
 6. `GET /api/v1/knowledge/search?role_id=cpp&q=vector%20迭代器` 可查看检索片段、来源及得分。无匹配时返回空列表。
 
-健康检查：`GET /api/v1/health`。错误以 `error.code` 和 `error.message` 返回。接口分类、请求示例、重试约定与真人语音/真实模型联调步骤见 [API 对接说明](docs/architecture/005-api-reference.md)，前端页面及浏览器录音转换方案见 [待确认的前端建议](docs/architecture/005-frontend-plan.md)。面试题来自题库；本地检索辅助候选题选择及追问，消息记录使用的知识片段。报告保留检索证据及对应学习资料列表；资料是候选学习资源，不代表逐项建议已经人工验证。
+健康检查：`GET /api/v1/health`。错误以 `error.code` 和 `error.message` 返回。接口分类、请求示例、重试约定与真人语音/真实模型联调步骤见 [API 对接说明](docs/architecture/005-api-reference.md)，早期前端方案见 [005 前端建议](docs/architecture/005-frontend-plan.md)，当前实现以本手册和 007 记录为准。面试题来自题库；本地检索辅助候选题选择及追问，消息记录使用的知识片段。报告保留检索证据及对应学习资料列表；资料是候选学习资源，不代表逐项建议已经人工验证。
 
 ## 知识库与代码
 

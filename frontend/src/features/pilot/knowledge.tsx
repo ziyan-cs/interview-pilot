@@ -1,134 +1,127 @@
-import { useMemo, useState } from 'react'
-import { BookOpen, Search } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Separator } from '@/components/ui/separator'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { Main } from '@/components/layout/main'
-import { knowledge, type RoleId } from './demo-data'
-import { PageHeading, PilotHeader } from './shared'
+import { type Source, request } from './api'
+import { roles, type RoleId } from './demo-data'
+import { PilotHeader } from './shared'
 
 export function Knowledge() {
   const [role, setRole] = useState<RoleId>('cpp')
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState('raii')
-  const items = useMemo(
-    () =>
-      knowledge.filter(
-        (item) =>
-          item.role === role &&
-          `${item.title} ${item.summary} ${item.category}`
-            .toLowerCase()
-            .includes(query.trim().toLowerCase())
-      ),
-    [role, query]
-  )
-  const detail = items.find((item) => item.id === selected) ?? items[0]
+  const [items, setItems] = useState<Source[]>([])
+  const [searched, setSearched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function search() {
+    if (!query.trim()) return
+    setBusy(true)
+    setError('')
+    try {
+      setItems(
+        await request<Source[]>(
+          `/knowledge/search?role_id=${role}&q=${encodeURIComponent(query)}&limit=10`
+        )
+      )
+      setSearched(true)
+    } catch (e) {
+      setItems([])
+      setError(e instanceof Error ? e.message : '检索失败')
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <>
-      <PilotHeader section='知识库' />
+      <PilotHeader section='岗位知识库' />
       <Main>
-        <PageHeading
-          title='知识库'
-          description='按目标岗位整理知识点，为下一次练习做好准备。'
-        />
-        <div className='flex flex-wrap items-center justify-between gap-3'>
-          <Tabs
+        <h1 className='text-2xl font-semibold'>岗位知识库</h1>
+        <p className='mt-1 text-sm text-muted-foreground'>
+          按岗位检索后端实际收录的资料。
+        </p>
+        <form
+          className='mt-5 flex flex-wrap gap-2'
+          onSubmit={(e) => {
+            e.preventDefault()
+            void search()
+          }}
+        >
+          <Input
+            aria-label='搜索知识'
+            className='max-w-sm'
+            placeholder='搜索知识点'
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            aria-label='选择岗位'
+            className='rounded-md border bg-background px-3 text-sm'
             value={role}
-            onValueChange={(v) => {
-              setRole(v as RoleId)
-              setSelected(v === 'cpp' ? 'raii' : 'loop')
+            onChange={(e) => {
+              setRole(e.target.value as RoleId)
+              setItems([])
+              setSearched(false)
             }}
           >
-            <TabsList>
-              <TabsTrigger value='cpp'>C++ 后端</TabsTrigger>
-              <TabsTrigger value='web'>Web 前端</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <div className='relative w-full sm:w-64'>
-            <Search className='absolute top-2.5 left-3 size-4 text-muted-foreground' />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder='搜索知识点…'
-              aria-label='搜索知识点'
-              className='ps-9'
-            />
-          </div>
+            {roles.map((r) => (
+              <option value={r.id} key={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+          <Button disabled={busy || !query.trim()}>
+            {busy ? '检索中…' : '搜索'}
+          </Button>
+        </form>
+        {error && (
+          <p role='alert' className='mt-3 text-sm text-destructive'>
+            {error}
+          </p>
+        )}
+        <div className='mt-5 rounded-md border'>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>资料</TableHead>
+                <TableHead>来源</TableHead>
+                <TableHead>内容</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((s) => (
+                <TableRow key={s.id}>
+                  <TableCell className='font-medium'>{s.title}</TableCell>
+                  <TableCell>{s.source}</TableCell>
+                  <TableCell>
+                    <details>
+                      <summary className='cursor-pointer'>查看片段</summary>
+                      <p className='mt-2 whitespace-pre-wrap text-muted-foreground'>
+                        {s.content}
+                      </p>
+                    </details>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </div>
-        <p className='mt-3 text-xs text-muted-foreground'>
-          演示资料 · 不连接真实知识库
-        </p>
-        <div className='mt-4 grid gap-4 lg:grid-cols-7'>
-          <Card className='lg:col-span-3'>
-            <CardHeader>
-              <CardTitle>知识点</CardTitle>
-              <CardDescription>选择一项查看内容</CardDescription>
-            </CardHeader>
-            <CardContent className='space-y-2'>
-              {items.length ? (
-                items.map((item) => (
-                  <button
-                    type='button'
-                    key={item.id}
-                    onClick={() => setSelected(item.id)}
-                    className={`w-full rounded-md p-3 text-start text-sm hover:bg-accent ${detail?.id === item.id ? 'bg-muted' : ''}`}
-                  >
-                    <div className='flex items-center justify-between gap-2'>
-                      <span className='font-medium'>{item.title}</span>
-                      <Badge variant='outline'>{item.category}</Badge>
-                    </div>
-                    <p className='mt-1 text-xs text-muted-foreground'>
-                      {item.summary}
-                    </p>
-                  </button>
-                ))
-              ) : (
-                <p className='p-3 text-sm text-muted-foreground'>
-                  没有找到匹配的知识点。
-                </p>
-              )}
-            </CardContent>
-          </Card>
-          <Card className='lg:col-span-4'>
-            <CardHeader>
-              <CardTitle className='flex items-center gap-2'>
-                <BookOpen className='size-4' />
-                {detail?.title ?? '知识详情'}
-              </CardTitle>
-              <CardDescription>
-                {detail?.source ?? '调整搜索条件后重试'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {detail ? (
-                <>
-                  <p className='text-sm leading-7'>{detail.content}</p>
-                  <Separator className='my-5' />
-                  <p className='text-xs text-muted-foreground'>
-                    资料为演示摘要，正式内容及来源以实际知识库为准。
-                  </p>
-                </>
-              ) : (
-                <Button
-                  variant='outline'
-                  size='sm'
-                  onClick={() => setQuery('')}
-                >
-                  清除搜索
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        {!items.length && (
+          <p className='py-10 text-center text-sm text-muted-foreground'>
+            {error
+              ? '检索不可用'
+              : searched
+                ? '没有匹配的资料'
+                : '输入关键词开始检索'}
+          </p>
+        )}
       </Main>
     </>
   )

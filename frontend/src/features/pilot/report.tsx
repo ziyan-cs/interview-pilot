@@ -1,165 +1,189 @@
-import { Link, useSearch } from '@tanstack/react-router'
-import { CheckCircle2, Lightbulb, MessageSquareText } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { useEffect, useState } from 'react'
+import { useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
 import { Main } from '@/components/layout/main'
-import { dimensions, examples, questions, reportDemo, roles } from './demo-data'
-import { PageHeading, PilotHeader } from './shared'
+import { type Report as ReportResult, type Session, request } from './api'
+import { PilotHeader } from './shared'
 
+const names = {
+  technical_correctness: '技术正确性',
+  depth: '回答深度',
+  logic: '逻辑结构',
+  relevance: '岗位相关性',
+  expression: '文字表达',
+} as const
 export function Report() {
-  const { role } = useSearch({ from: '/_authenticated/report/' })
-  const report = reportDemo[role]
-  const roleName = roles.find((item) => item.id === role)!.name
+  const { iid } = useSearch({ from: '/_authenticated/report/' })
+  const [result, setResult] = useState<ReportResult | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [session, setSession] = useState<Session | null>(null)
+  useEffect(() => {
+    let live = true
+    setResult(null)
+    setSession(null)
+    setError('')
+    if (iid)
+      void request<Session>(`/interviews/${encodeURIComponent(iid)}`)
+        .then((s) => {
+          if (live) setSession(s)
+        })
+        .catch(() => {})
+    if (iid)
+      request<ReportResult>(`/interviews/${encodeURIComponent(iid)}/report`)
+        .then((r) => {
+          if (live) setResult(r)
+        })
+        .catch((e: unknown) => {
+          if (live) setError(e instanceof Error ? e.message : '加载失败')
+        })
+    return () => {
+      live = false
+    }
+  }, [iid])
+  async function retry() {
+    if (!iid) return
+    setBusy(true)
+    setError('')
+    try {
+      setResult(
+        await request<ReportResult>(
+          `/interviews/${encodeURIComponent(iid)}/report/retry`,
+          { method: 'POST' }
+        )
+      )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '重试失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const data = result?.report
   return (
     <>
       <PilotHeader section='评估报告' />
       <Main>
-        <PageHeading
-          title='评估报告'
-          description={`${roleName} · 12月03日 · 本报告内容仅供界面演示`}
-        />
-        <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-          {[
-            {
-              title: '综合评分',
-              value: `${report.score} 分`,
-              detail: '基于五个文字维度',
-            },
-            {
-              title: '面试时长',
-              value: report.duration,
-              detail: '模拟练习',
-            },
-            {
-              title: '题目覆盖',
-              value: report.coverage,
-              detail: '四类主问题',
-            },
-            {
-              title: '评估标准',
-              value: report.rubric,
-              detail: '示例标准版本',
-            },
-          ].map((item) => (
-            <Card key={item.title}>
-              <CardHeader className='pb-2'>
-                <CardTitle className='text-sm font-medium'>
-                  {item.title}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className='text-2xl font-bold'>{item.value}</div>
-                <p className='text-xs text-muted-foreground'>{item.detail}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <div className='mt-4 grid gap-4 lg:grid-cols-7'>
-          <Card className='lg:col-span-4'>
-            <CardHeader>
-              <CardTitle>维度评分</CardTitle>
-              <CardDescription>根据文字回答生成的示例评分</CardDescription>
-            </CardHeader>
-            <CardContent className='space-y-5'>
-              {dimensions[role].map((item) => (
-                <div key={item.name}>
-                  <div className='mb-2 flex items-center justify-between text-sm'>
-                    <span>{item.name}</span>
-                    <span className='font-medium'>{item.value} 分</span>
+        <h1 className='text-2xl font-semibold'>评估报告</h1>
+        <p className='mt-1 text-sm text-muted-foreground'>
+          {iid ? `面试 ${iid}` : '请从总览、成长中心或已结束的面试进入报告。'}
+        </p>
+        {error && (
+          <p role='alert' className='mt-4 text-sm text-destructive'>
+            {error}
+          </p>
+        )}
+        {result && !data && (
+          <div className='mt-8 text-sm'>
+            报告状态：{result.status}
+            {result.error && (
+              <p className='mt-2 text-destructive'>{result.error}</p>
+            )}
+            {result.status === 'failed' && (
+              <Button
+                className='mt-3'
+                disabled={busy}
+                onClick={() => void retry()}
+              >
+                {busy ? '生成中…' : '重试生成报告'}
+              </Button>
+            )}
+            {result.status === 'pending' && (
+              <p className='mt-2 text-muted-foreground'>
+                请回到面试工作台，主动生成报告。
+              </p>
+            )}
+          </div>
+        )}
+        {data && (
+          <>
+            <div className='mt-6 border-y py-5'>
+              <div className='text-sm text-muted-foreground'>
+                综合评分 · 标准 {result?.rubric_version}
+              </div>
+              <div className='mt-1 text-4xl font-semibold'>
+                {data.overall_score}
+                <span className='ml-1 text-sm font-normal text-muted-foreground'>
+                  / 100
+                </span>
+              </div>
+              <p className='mt-2 text-xs text-muted-foreground'>
+                {data.notice}
+              </p>
+            </div>
+            <h2 className='mt-6 font-semibold'>维度分析与回答证据</h2>
+            <div className='mt-2 divide-y'>
+              {(Object.keys(names) as (keyof typeof names)[]).map((key) => (
+                <section className='py-4' key={key}>
+                  <div className='flex justify-between'>
+                    <h3 className='font-medium'>{names[key]}</h3>
+                    <span>{data[key].score} 分</span>
                   </div>
-                  <div className='h-2 overflow-hidden rounded-full bg-muted'>
-                    <div
-                      className='h-full bg-primary'
-                      style={{ width: `${item.value}%` }}
-                    />
-                  </div>
+                  <p className='mt-1 text-sm text-muted-foreground'>
+                    {data[key].analysis}
+                  </p>
+                  <details className='mt-2 text-xs text-muted-foreground'>
+                    <summary className='cursor-pointer'>查看回答证据</summary>
+                    {data[key].evidence_ids.map((id) => (
+                      <div
+                        className='mt-2 rounded border p-2 whitespace-pre-wrap'
+                        key={id}
+                      >
+                        <span className='font-mono'>{id}</span>
+                        <p className='mt-1 text-foreground'>
+                          {session?.messages.find(
+                            (m) => m.id === id && m.speaker === 'student'
+                          )?.text || '回答内容不可用'}
+                        </p>
+                      </div>
+                    ))}
+                  </details>
+                </section>
+              ))}
+            </div>
+            <div className='grid gap-6 border-t pt-5 md:grid-cols-2'>
+              {(
+                [
+                  ['优势', data.strengths],
+                  ['技术问题', data.technical_errors],
+                  ['知识缺口', data.knowledge_gaps],
+                  ['改进建议', data.improvements],
+                  ['学习任务', data.learning_tasks],
+                ] as [string, string[]][]
+              ).map(([title, items]) => (
+                <section key={title}>
+                  <h2 className='font-semibold'>{title}</h2>
+                  <ul className='mt-2 list-inside list-disc space-y-1 text-sm text-muted-foreground'>
+                    {items.length ? (
+                      items.map((item, i) => <li key={i}>{item}</li>)
+                    ) : (
+                      <li>暂无</li>
+                    )}
+                  </ul>
+                </section>
+              ))}
+            </div>
+            <details className='mt-6 border-t pt-4 text-sm'>
+              <summary className='cursor-pointer font-medium'>
+                知识引用（{data.knowledge_evidence.length}）
+              </summary>
+              {data.knowledge_evidence.map((s) => (
+                <div className='mt-3' key={s.id}>
+                  <p>
+                    {s.title} · {s.source}
+                  </p>
+                  <p className='whitespace-pre-wrap text-muted-foreground'>
+                    {s.content}
+                  </p>
                 </div>
               ))}
-            </CardContent>
-          </Card>
-          <Card className='lg:col-span-3'>
-            <CardHeader>
-              <CardTitle>回答证据</CardTitle>
-              <CardDescription>每项评价应关联实际回答</CardDescription>
-            </CardHeader>
-            <CardContent className='space-y-4'>
-              <div className='flex items-center gap-2 text-sm font-medium'>
-                <MessageSquareText className='size-4' />
-                技术基础 · {role === 'cpp' ? '资源管理' : '事件循环'}
-              </div>
-              <p className='text-sm text-muted-foreground'>{questions[role]}</p>
-              <div className='rounded-md bg-muted p-4 text-sm leading-relaxed'>
-                “{examples[role]}”
-              </div>
-              <p className='text-xs text-muted-foreground'>
-                以上为演示文本，并非真实面试证据。
+            </details>
+            {!!data.voice_observations?.length && (
+              <p className='mt-4 text-xs text-muted-foreground'>
+                本报告含语音记录；情绪、清晰度与自信度尚不可可靠评估。
               </p>
-            </CardContent>
-          </Card>
-        </div>
-        <div className='mt-4 grid gap-4 md:grid-cols-2'>
-          <Card>
-            <CardHeader>
-              <CardTitle className='flex items-center gap-2'>
-                <CheckCircle2 className='size-4' />
-                亮点与不足
-              </CardTitle>
-              <CardDescription>
-                将回答中的具体表现转化为下一步练习
-              </CardDescription>
-            </CardHeader>
-            <CardContent className='space-y-3 text-sm'>
-              <p>亮点：{report.highlight}</p>
-              <p className='text-muted-foreground'>待加强：{report.gap}</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className='flex items-center gap-2'>
-                <Lightbulb className='size-4' />
-                提升建议
-              </CardTitle>
-              <CardDescription>适合下一次练习的方向</CardDescription>
-            </CardHeader>
-            <CardContent className='space-y-3 text-sm'>
-              {report.improvements.map((item) => (
-                <p key={item}>{item}</p>
-              ))}
-              <Button variant='outline' size='sm' asChild>
-                <Link to='/knowledge'>查看相关知识</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-        <Card className='mt-4'>
-          <CardHeader>
-            <CardTitle>语音观察</CardTitle>
-            <CardDescription>
-              声学统计仅供练习参考，不代表招聘结论
-            </CardDescription>
-          </CardHeader>
-          <CardContent className='flex flex-wrap items-center gap-4 text-sm'>
-            <span>录音时长：示例 {report.audioDuration}</span>
-            <Separator orientation='vertical' className='h-4' />
-            <span>
-              清晰度 <Badge variant='outline'>不可评估</Badge>
-            </span>
-            <span>
-              情绪 <Badge variant='outline'>不可评估</Badge>
-            </span>
-            <span>
-              自信度 <Badge variant='outline'>不可评估</Badge>
-            </span>
-          </CardContent>
-        </Card>
+            )}
+          </>
+        )}
       </Main>
     </>
   )
