@@ -18,7 +18,7 @@ export default defineConfig({
   ],
   server: {
     proxy: {
-      '/api/v1': { target: 'http://127.0.0.1:8000', changeOrigin: true },
+      '/api/v1': { target: `http://127.0.0.1:${process.env.INTERVIEW_BACKEND_PORT || '8000'}`, changeOrigin: true },
     },
   },
   resolve: {

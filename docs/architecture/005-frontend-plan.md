@@ -1,6 +1,6 @@
-# 前端页面与交互建议（待确认）
+# 005 前端页面与交互建议（历史方案）
 
-此文件是基于现有后端的建议，尚未实现前端，也未完成浏览器兼容性实测。
+本文保留 005 阶段的原始设计建议；007 已实现部分前端及 API 对接。浏览器兼容性与完整联调尚未实测，当前状态见 [项目 README](../../README.md) 和 [007 记录](../../sessions/007-response.md)。
 
 | 页面 | 用户操作 | 后端接口 |
 | --- | --- | --- |
@@ -19,4 +19,4 @@
 3. 使用 Web Audio `decodeAudioData` 解码完整 Blob；混合多声道为单声道，以 `OfflineAudioContext` 渲染到 16 kHz，限制时长，再将浮点采样裁剪到 [-1,1] 并转换为**小端有符号 16 位 PCM**，写入正确的 RIFF/WAVE、fmt 和 data 头，封装为 `audio/wav` 上传。解码 API 对完整文件工作，具体 MIME 和采样率支持须在目标浏览器逐一实测。[MDN：decodeAudioData](https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/decodeAudioData)、[MDN：OfflineAudioContext](https://developer.mozilla.org/en-US/docs/Web/API/OfflineAudioContext)
 4. 在转换前后检查 0.5–120 秒和 24 MiB 限制；处理录音中断、解码失败、静音和内存开销。播放预览只在本地进行，用户离开或取消时释放资源；不自动上传用户音频到外部服务。
 
-备选方案是以后让后端引入经验证的多格式解码，减少浏览器编码工作，但会增加本地依赖与攻击面；当前后端只接受 PCM WAV。所有路径、错误与重试契约见 [API 对接说明](005-api-reference.md)。页面布局、录音技术和数据展示均待用户确认后再实施。
+备选方案是以后让后端引入经验证的多格式解码，减少浏览器编码工作，但会增加本地依赖与攻击面；当前后端只接受 PCM WAV。所有路径、错误与重试契约见 [API 对接说明](005-api-reference.md)。以上是 005 阶段建议，实际实现和待验收事项以 007 记录为准。
