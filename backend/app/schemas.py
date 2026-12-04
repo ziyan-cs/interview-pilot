@@ -48,6 +48,7 @@ class InterviewOut(BaseModel):
     role_id: str
     status: str
     completed_questions: int
+    finished_at: str | None = None
     followups: int
     current_question_id: str | None
     messages: list[MessageOut]
@@ -63,6 +64,9 @@ class HistoryOut(BaseModel):
     status: str
     created_at: str
     report_status: str | None
+    complete: bool = False
+    topic: str | None = None
+    overall_score: float | None = None
 
 class TranscriptionOut(BaseModel):
     model_config = ConfigDict(json_schema_extra={'examples':[{'id':'转写 ID','question_id':'cpp-01','text':'识别出的文字，请先确认。','metrics':{'duration_seconds':5.0,'emotion':{'status':'unavailable','model':'SenseVoiceSmall INT8','raw_label':'<|NEUTRAL|>'},'clarity':{'status':'unavailable'},'confidence':{'status':'unavailable'}},'requires_confirmation':True}]})
@@ -87,6 +91,7 @@ class GrowthPoint(BaseModel):
     finished_at: str | None
     rubric_version: str
     overall_score: float
+    complete: bool = False
     dimensions: dict[str, int]
 
 class GrowthOut(BaseModel):

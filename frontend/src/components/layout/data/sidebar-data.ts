@@ -13,18 +13,18 @@ export const sidebarData: SidebarData = {
   teams: [{ name: 'Interview Pilot', logo: Command, plan: '面试领航员' }],
   navGroups: [
     {
-      title: '工作台',
+      title: 'Workspace',
       items: [
-        { title: '总览', url: '/', icon: LayoutDashboard },
-        { title: '模拟面试', url: '/interview', icon: MessagesSquare },
+        { title: 'Dashboard', url: '/', icon: LayoutDashboard },
+        { title: 'Interview', url: '/interview', icon: MessagesSquare },
       ],
     },
     {
-      title: '能力提升',
+      title: 'Development',
       items: [
-        { title: '评估报告', url: '/report', icon: ScrollText },
-        { title: '成长中心', url: '/growth', icon: ChartNoAxesCombined },
-        { title: '岗位知识库', url: '/knowledge', icon: BookOpen },
+        { title: 'Reports', url: '/report', icon: ScrollText },
+        { title: 'Growth', url: '/growth', icon: ChartNoAxesCombined },
+        { title: 'Knowledge', url: '/knowledge', icon: BookOpen },
       ],
     },
   ],

@@ -1,10 +1,37 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
-import { ArrowUp, Copy, Mic, Square, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Edit,
+  MessagesSquare,
+  MoreVertical,
+  Search as SearchIcon,
+  Send,
+  Mic,
+  Square,
+  X,
+} from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { cn } from '@/lib/utils'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
 import { Main } from '@/components/layout/main'
 import {
   type Answer,
@@ -71,11 +98,11 @@ export function Interview() {
   const [recording, setRecording] = useState(false)
   const [seconds, setSeconds] = useState(0)
   const [retryAudio, setRetryAudio] = useState<File | null>(null)
-  const [contextOpen, setContextOpen] = useState(false)
-  const [copied, setCopied] = useState('')
+  const [historySearch, setHistorySearch] = useState('')
+  const [mobileSelected, setMobileSelected] = useState(false)
+  const [newOpen, setNewOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const nearBottom = useRef(true)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -90,15 +117,8 @@ export function Interview() {
   }, [session, work])
   useEffect(() => {
     const el = scrollRef.current
-    if (el && nearBottom.current) el.scrollTop = el.scrollHeight
+    if (el && nearBottom.current) el.scrollTop = 0
   }, [session?.messages, busy])
-  useLayoutEffect(() => {
-    const el = inputRef.current
-    if (el) {
-      el.style.height = 'auto'
-      el.style.height = `${Math.min(el.scrollHeight, 200)}px`
-    }
-  }, [work.draft, session])
   function stopAudio() {
     if (animation.current !== null) cancelAnimationFrame(animation.current)
     if (clock.current) clearInterval(clock.current)
@@ -114,6 +134,7 @@ export function Interview() {
     void loadHistory(0)
     const id = sessionStorage.getItem(lastKey)
     if (id && !search.new) void restore(id)
+    if (search.new) setNewOpen(true)
     return () => {
       mounted.current = false
       cancelled.current = true
@@ -154,6 +175,7 @@ export function Interview() {
       const stored = loadWork(id)
       setWork(stored)
       setSession(data)
+      setMobileSelected(true)
       setRole(data.role_id as RoleId)
       setReport(null)
       setRetryAudio(null)
@@ -186,6 +208,8 @@ export function Interview() {
       )
       setWork(emptyWork())
       setSession(data)
+      setMobileSelected(true)
+      setNewOpen(false)
       sessionStorage.setItem(lastKey, data.id)
       if (search.new)
         void navigate({
@@ -377,39 +401,100 @@ export function Interview() {
   const active = session?.status === 'active'
   const locked = !!busy || recording
   const name = roles.find((r) => r.id === role)?.name
+  const grouped = new Map<string, NonNullable<Session['messages']>>()
+  for (const m of session?.messages || []) {
+    const day = m.created_at?.slice(0, 10) || '日期不可用'
+    grouped.set(day, [...(grouped.get(day) || []), m])
+  }
+  // 布局来自上游 features/chats/index.tsx；会话、语音和报告使用真实 API。
+  const filtered = history.filter((h) =>
+    `${roles.find((r) => r.id === h.role_id)?.name || ''} ${h.topic || ''}`
+      .toLowerCase()
+      .includes(historySearch.trim().toLowerCase())
+  )
   return (
     <>
-      <PilotHeader section='Interview' />
-      <Main fixed fluid className='min-h-0 flex-1 overflow-hidden p-0'>
-        <div className='flex min-h-0 flex-1'>
-          <aside className='hidden w-60 shrink-0 flex-col border-r bg-muted/20 p-3 md:flex'>
-            <Button variant='outline' disabled={locked} onClick={newInterview}>
-              New Interview / 新建面试
-            </Button>
-            <p className='mt-5 mb-2 px-2 text-xs text-muted-foreground'>
-              历史面试
-            </p>
-            <div className='min-h-0 flex-1 space-y-1 overflow-y-auto'>
-              {history.map((item) => (
-                <button
-                  key={item.id}
+      <PilotHeader section='' />
+      <Main fixed>
+        <section className='flex h-full gap-6'>
+          <div className='flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80'>
+            <div className='sticky top-0 z-10 -mx-4 bg-background px-4 pb-3 shadow-md sm:static sm:z-auto sm:mx-0 sm:p-0 sm:shadow-none'>
+              <div className='flex items-center justify-between py-2'>
+                <div className='flex gap-2'>
+                  <h1 className='text-2xl font-bold'>Inbox</h1>
+                  <MessagesSquare size={20} />
+                </div>
+                <Button
+                  size='icon'
+                  variant='ghost'
                   disabled={locked}
-                  onClick={() => void restore(item.id)}
-                  className={`w-full rounded-md px-2 py-2 text-left text-sm hover:bg-accent disabled:opacity-50 ${session?.id === item.id ? 'bg-accent' : ''}`}
+                  onClick={() => setNewOpen(true)}
+                  className='rounded-lg'
+                  aria-label='新建面试'
                 >
-                  <span className='block truncate font-medium'>
-                    {roles.find((r) => r.id === item.role_id)?.short ||
-                      '岗位面试'}
-                  </span>
-                  <span className='text-xs text-muted-foreground'>
-                    {item.created_at.slice(0, 10)} ·{' '}
-                    {item.status === 'active'
-                      ? '进行中'
-                      : item.report_status === 'ready'
-                        ? '报告已生成'
-                        : '已结束'}
-                  </span>
-                </button>
+                  <Edit size={24} className='stroke-muted-foreground' />
+                </Button>
+              </div>
+              <label
+                className={cn(
+                  'focus-within:ring-1 focus-within:ring-ring focus-within:outline-hidden',
+                  'flex h-10 w-full items-center space-x-0 rounded-md border border-border ps-2'
+                )}
+              >
+                <SearchIcon size={15} className='me-2 stroke-slate-500' />
+                <span className='sr-only'>搜索历史面试</span>
+                <input
+                  type='text'
+                  className='w-full flex-1 bg-inherit text-sm focus-visible:outline-hidden'
+                  placeholder='Search interviews...'
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                />
+              </label>
+            </div>
+            <ScrollArea className='-mx-3 h-full overflow-scroll p-3'>
+              {filtered.map((item) => (
+                <div key={item.id}>
+                  <button
+                    type='button'
+                    disabled={locked}
+                    className={cn(
+                      'group hover:bg-accent hover:text-accent-foreground',
+                      'flex w-full rounded-md px-2 py-2 text-start text-sm',
+                      session?.id === item.id && 'sm:bg-muted'
+                    )}
+                    onClick={() => void restore(item.id)}
+                  >
+                    <div className='flex gap-2'>
+                      <Avatar>
+                        <AvatarFallback>
+                          {item.role_id === 'cpp' ? 'C++' : 'Web'}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <span className='col-start-2 row-span-2 font-medium'>
+                          {roles.find((r) => r.id === item.role_id)?.short ||
+                            '岗位面试'}
+                        </span>
+                        <span className='col-start-2 row-span-2 row-start-2 line-clamp-2 text-ellipsis text-muted-foreground group-hover:text-accent-foreground/90'>
+                          {item.topic || '题目暂无'} ·{' '}
+                          {item.created_at.slice(0, 10)} ·{' '}
+                          {item.status === 'active'
+                            ? '进行中'
+                            : item.report_status === 'failed'
+                              ? '报告失败'
+                              : item.report_status === 'ready'
+                                ? '已完成'
+                                : '待生成报告'}
+                          {item.overall_score != null
+                            ? ` · ${item.overall_score} 分`
+                            : ''}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                  <Separator className='my-1' />
+                </div>
               ))}
               {historyMore && (
                 <Button
@@ -421,245 +506,250 @@ export function Interview() {
                   加载更多
                 </Button>
               )}
-            </div>
-          </aside>
-          <section className='flex min-w-0 flex-1 flex-col'>
-            <div className='flex items-center gap-2 border-b px-4 py-2 md:hidden'>
-              <Button
-                variant='outline'
-                size='sm'
-                disabled={locked}
-                onClick={newInterview}
-              >
-                新建面试
-              </Button>
-              <select
-                aria-label='历史面试'
-                className='min-w-0 flex-1 rounded border bg-background p-2 text-sm'
-                value={session?.id || ''}
-                disabled={locked}
-                onChange={(e) => {
-                  if (e.target.value) void restore(e.target.value)
-                }}
-              >
-                <option value=''>历史面试</option>
-                {history.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {roles.find((r) => r.id === item.role_id)?.short} ·{' '}
-                    {item.created_at.slice(0, 10)} ·{' '}
-                    {item.status === 'active' ? '进行中' : '已结束'}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {!session ? (
-              <div className='m-auto w-full max-w-xl px-6 text-center'>
-                <h1 className='text-2xl font-semibold'>准备好开始面试了吗？</h1>
-                <p className='mt-2 text-sm text-muted-foreground'>
-                  选择目标岗位，开始一次模拟练习。
-                </p>
-                <div className='mt-6 flex justify-center gap-2'>
-                  <select
-                    aria-label='选择岗位'
-                    className='rounded-md border bg-background px-3 text-sm'
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as RoleId)}
-                  >
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                  <Button disabled={locked} onClick={() => void start()}>
-                    开始面试
-                  </Button>
-                </div>
-                {error && (
-                  <p role='alert' className='mt-4 text-sm text-destructive'>
-                    {error}
-                  </p>
-                )}
-              </div>
-            ) : (
-              <>
-                <div className='mx-auto flex w-full max-w-[800px] items-center justify-between px-5 py-3 text-sm'>
-                  <span className='font-medium'>{name}</span>
+            </ScrollArea>
+          </div>
+          {session ? (
+            <div
+              className={cn(
+                'absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:flex sm:rounded-md',
+                mobileSelected && 'inset-s-0 flex'
+              )}
+            >
+              <div className='mb-1 flex flex-none justify-between bg-card p-4 shadow-lg sm:rounded-t-md'>
+                <div className='flex gap-3'>
                   <Button
+                    size='icon'
                     variant='ghost'
-                    size='sm'
-                    onClick={() => setContextOpen(!contextOpen)}
+                    className='-ms-2 h-full sm:hidden'
+                    onClick={() => setMobileSelected(false)}
                   >
-                    {contextOpen ? '收起进度' : '面试进度'}
+                    <ArrowLeft className='rtl:rotate-180' />
                   </Button>
-                </div>
-                {contextOpen && (
-                  <div className='mx-auto max-h-36 w-full max-w-[800px] overflow-y-auto px-5 pb-3 text-sm text-muted-foreground'>
-                    已完成 {session.completed_questions} 题 ·{' '}
-                    {active ? `本题追问 ${session.followups} 次` : '面试已结束'}
+                  <div className='flex items-center gap-2 lg:gap-4'>
+                    <Avatar className='size-9 lg:size-11'>
+                      <AvatarFallback>
+                        {role === 'cpp' ? 'C++' : 'Web'}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div>
+                      <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
+                        {name}
+                      </span>
+                      <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
+                        {active ? '进行中' : '面试已结束'}
+                      </span>
+                    </div>
                   </div>
-                )}
-                <div
-                  ref={scrollRef}
-                  onScroll={(e) => {
-                    const el = e.currentTarget
-                    nearBottom.current =
-                      el.scrollHeight - el.scrollTop - el.clientHeight < 80
-                  }}
-                  className='min-h-0 flex-1 overflow-y-auto px-5'
-                  aria-live='polite'
-                >
-                  <div className='mx-auto w-full max-w-[800px] space-y-8 py-6'>
-                    {session.messages.map((m) => (
-                      <article
-                        key={m.id}
-                        className={
-                          m.speaker === 'student'
-                            ? 'ml-auto max-w-[85%] rounded-2xl bg-muted px-5 py-3'
-                            : ''
-                        }
+                </div>
+                <div className='-me-1 flex items-center gap-1 lg:gap-2'>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size='icon'
+                        variant='ghost'
+                        aria-label='面试选项'
+                        className='h-10 rounded-md sm:h-8 sm:w-4 lg:h-10 lg:w-6'
                       >
-                        <div className='mb-2 flex items-center justify-between gap-3 text-xs text-muted-foreground'>
-                          <span>
-                            {m.speaker === 'assistant' ? '面试官' : '我'}
-                          </span>
-                          <button
-                            aria-label='复制消息'
-                            onClick={() =>
-                              void navigator.clipboard
-                                .writeText(m.text)
-                                .then(() => setCopied(m.id))
-                                .catch(() =>
-                                  setError('复制失败，请手动选择文本。')
-                                )
-                            }
-                          >
-                            {copied === m.id ? '已复制' : <Copy size={14} />}
-                          </button>
-                        </div>
-                        <div className='text-[15px] leading-[1.7] break-words [&_a]:text-primary [&_a]:underline [&_code]:font-mono [&_li]:ml-5 [&_ol]:list-decimal [&_p]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-4 [&_ul]:list-disc'>
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                            {m.text}
-                          </ReactMarkdown>
-                        </div>
-                        {m.speaker === 'student' && !!m.knowledge?.length && (
-                          <details className='mt-3 text-xs text-muted-foreground'>
-                            <summary className='cursor-pointer'>
-                              知识引用
-                            </summary>
-                            {m.knowledge.map((s) => (
+                        <MoreVertical className='stroke-muted-foreground sm:size-5' />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align='end'>
+                      <DropdownMenuLabel>
+                        已完成 {session.completed_questions} 题 · 追问{' '}
+                        {session.followups} 次
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {active ? (
+                        <DropdownMenuItem
+                          disabled={
+                            locked ||
+                            !!work.pending ||
+                            !session.messages.some(
+                              (m) => m.speaker === 'student'
+                            )
+                          }
+                          onSelect={() => void finish()}
+                        >
+                          结束面试
+                        </DropdownMenuItem>
+                      ) : report?.status === 'ready' ? (
+                        <DropdownMenuItem asChild>
+                          <Link to='/report' search={{ role, iid: session.id }}>
+                            查看报告
+                          </Link>
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          disabled={locked || report?.status === 'generating'}
+                          onSelect={() =>
+                            void finish(report?.status === 'failed')
+                          }
+                        >
+                          {report?.status === 'failed'
+                            ? '重试生成报告'
+                            : report?.status === 'generating'
+                              ? '报告生成中'
+                              : '生成报告'}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+              <div className='flex flex-1 flex-col gap-2 rounded-md px-4 pt-0 pb-4'>
+                <div className='flex size-full flex-1'>
+                  <div className='chat-text-container relative -me-4 flex flex-1 flex-col overflow-y-hidden'>
+                    <div
+                      ref={scrollRef}
+                      onScroll={(e) => {
+                        const el = e.currentTarget
+                        nearBottom.current = Math.abs(el.scrollTop) < 80
+                      }}
+                      className='chat-flex flex h-40 w-full grow flex-col-reverse justify-start gap-4 overflow-y-auto py-2 pe-4 pb-4'
+                    >
+                      {busy && (
+                        <div className='text-center text-xs'>{busy}…</div>
+                      )}
+                      {error && <div role='alert'>{error}</div>}
+                      {[...grouped.entries()]
+                        .reverse()
+                        .map(([day, messages]) => (
+                          <Fragment key={day}>
+                            {[...messages].reverse().map((m) => (
                               <div
-                                key={s.id}
-                                className='mt-2 rounded border p-2'
-                              >
-                                <p>{s.title}</p>
-                                {s.source.startsWith('https://') ? (
-                                  <a
-                                    className='underline'
-                                    href={s.source}
-                                    target='_blank'
-                                    rel='noreferrer'
-                                  >
-                                    查看来源
-                                  </a>
-                                ) : (
-                                  <p>{s.source}</p>
+                                key={m.id}
+                                className={cn(
+                                  'chat-box max-w-72 px-3 py-2 wrap-break-word shadow-lg',
+                                  m.speaker === 'student'
+                                    ? 'self-end rounded-[16px_16px_0_16px] bg-primary/90 text-primary-foreground/75'
+                                    : 'self-start rounded-[16px_16px_16px_0] bg-muted'
                                 )}
-                                <p className='whitespace-pre-wrap'>
-                                  {s.content}
-                                </p>
+                              >
+                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                  {m.text}
+                                </ReactMarkdown>
+                                {m.speaker === 'student' &&
+                                  !!m.knowledge?.length && (
+                                    <details>
+                                      <summary>知识引用</summary>
+                                      {m.knowledge.map((source) => (
+                                        <p key={source.id}>
+                                          {source.title}{' '}
+                                          {source.source.startsWith(
+                                            'https://'
+                                          ) && (
+                                            <a
+                                              href={source.source}
+                                              target='_blank'
+                                              rel='noreferrer'
+                                            >
+                                              来源
+                                            </a>
+                                          )}
+                                        </p>
+                                      ))}
+                                    </details>
+                                  )}
+                                <span
+                                  className={cn(
+                                    'mt-1 block text-xs font-light text-foreground/75 italic',
+                                    m.speaker === 'student' &&
+                                      'text-end text-primary-foreground/85'
+                                  )}
+                                >
+                                  {m.created_at
+                                    ? new Date(
+                                        m.created_at.endsWith('Z')
+                                          ? m.created_at
+                                          : `${m.created_at}Z`
+                                      ).toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })
+                                    : ''}
+                                </span>
                               </div>
                             ))}
-                          </details>
-                        )}
-                      </article>
-                    ))}
-                    {busy && (
-                      <p className='text-sm text-muted-foreground'>{busy}…</p>
-                    )}
-                    {!active && (
-                      <div className='rounded-lg border p-4 text-sm'>
-                        <p className='font-medium'>面试已结束</p>
-                        <div className='mt-3 flex flex-wrap gap-2'>
-                          {report?.status === 'ready' ? (
-                            <Button asChild>
-                              <Link
-                                to='/report'
-                                search={{ role, iid: session.id }}
-                              >
-                                查看报告
-                              </Link>
-                            </Button>
-                          ) : report?.status === 'generating' ? (
-                            <span>报告生成中…</span>
-                          ) : (
-                            <Button
-                              disabled={locked}
-                              onClick={() =>
-                                void finish(report?.status === 'failed')
-                              }
-                            >
-                              {report?.status === 'failed'
-                                ? '重试生成报告'
-                                : '生成报告'}
-                            </Button>
-                          )}
-                          <Button
-                            variant='outline'
-                            disabled={locked}
-                            onClick={newInterview}
-                          >
-                            新建面试
-                          </Button>
-                        </div>
-                      </div>
-                    )}
+                            <div className='text-center text-xs'>{day}</div>
+                          </Fragment>
+                        ))}
+                    </div>
                   </div>
                 </div>
-                <div className='mx-auto w-full max-w-[800px] px-5 pb-5'>
-                  {error && (
-                    <p role='alert' className='mb-2 text-sm text-destructive'>
-                      {error}
-                    </p>
-                  )}
-                  {active && (
-                    <>
-                      <div className='rounded-2xl border bg-background p-3 shadow-sm'>
-                        {recording ? (
-                          <div className='flex items-center gap-3'>
-                            <canvas
-                              ref={canvasRef}
-                              width={300}
-                              height={35}
-                              aria-label='录音波形'
-                              className='h-9 min-w-0 flex-1 text-foreground'
-                            />
-                            <span className='font-mono text-sm'>
-                              {Math.floor(seconds / 60)}:
-                              {String(seconds % 60).padStart(2, '0')}
-                            </span>
+                {active && (
+                  <form
+                    className='flex w-full flex-none gap-2'
+                    onSubmit={(e) => e.preventDefault()}
+                  >
+                    <div className='flex flex-1 items-center gap-2 rounded-md border border-input bg-card px-2 py-1 focus-within:ring-1 focus-within:ring-ring focus-within:outline-hidden lg:gap-4'>
+                      {recording ? (
+                        <>
+                          <canvas
+                            ref={canvasRef}
+                            width={300}
+                            height={35}
+                            aria-label='录音波形'
+                          />
+                          <span>
+                            {Math.floor(seconds / 60)}:
+                            {String(seconds % 60).padStart(2, '0')}
+                          </span>
+                          <Button
+                            size='icon'
+                            type='button'
+                            variant='ghost'
+                            aria-label='取消录音'
+                            onClick={() => stopRecording(true)}
+                          >
+                            <X />
+                          </Button>
+                          <Button
+                            size='icon'
+                            type='button'
+                            aria-label='确认录音'
+                            onClick={() => stopRecording(false)}
+                          >
+                            <Square />
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <div className='space-x-1'>
                             <Button
                               size='icon'
+                              type='button'
                               variant='ghost'
-                              aria-label='取消录音'
-                              onClick={() => stopRecording(true)}
+                              className='h-8 rounded-md'
+                              aria-label='开始录音'
+                              disabled={locked || !!work.pending}
+                              onClick={() => void startRecording()}
                             >
-                              <X />
+                              <Mic
+                                size={20}
+                                className='stroke-muted-foreground'
+                              />
                             </Button>
-                            <Button
-                              size='icon'
-                              aria-label='确认录音'
-                              onClick={() => stopRecording(false)}
-                            >
-                              <Square />
-                            </Button>
+                            <label>
+                              上传 WAV
+                              <input
+                                className='sr-only'
+                                type='file'
+                                accept='.wav,audio/wav'
+                                disabled={locked || !!work.pending}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0]
+                                  if (file) void transcribe(file)
+                                  e.target.value = ''
+                                }}
+                              />
+                            </label>
                           </div>
-                        ) : (
-                          <>
-                            <Textarea
-                              ref={inputRef}
+                          <label className='flex-1'>
+                            <span className='sr-only'>面试回答</span>
+                            <textarea
                               aria-label='面试回答'
-                              placeholder='输入回答…'
+                              placeholder='Type your messages...'
+                              className='h-8 w-full bg-inherit focus-visible:outline-hidden'
                               value={work.draft}
                               maxLength={10000}
                               disabled={!!busy || !!work.pending}
@@ -686,94 +776,97 @@ export function Interview() {
                                     void send()
                                 }
                               }}
-                              className='max-h-[200px] min-h-12 resize-none border-0 p-1 shadow-none focus-visible:ring-0'
                             />
-                            <div className='mt-2 flex items-center gap-2'>
-                              <Button
-                                variant='ghost'
-                                size='icon'
-                                aria-label='开始录音'
-                                disabled={locked || !!work.pending}
-                                onClick={() => void startRecording()}
-                              >
-                                <Mic />
-                              </Button>
-                              <label
-                                className={`cursor-pointer rounded-md px-2 py-1 text-xs hover:bg-accent ${locked || work.pending ? 'pointer-events-none opacity-50' : ''}`}
-                              >
-                                上传 WAV
-                                <input
-                                  className='sr-only'
-                                  type='file'
-                                  accept='.wav,audio/wav'
-                                  disabled={locked || !!work.pending}
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0]
-                                    if (file) void transcribe(file)
-                                    e.target.value = ''
-                                  }}
-                                />
-                              </label>
-                              <span className='flex-1' />
-                              {work.pending ? (
-                                <Button
-                                  disabled={!!busy}
-                                  size='sm'
-                                  onClick={() => void send(work.pending!)}
-                                >
-                                  重试发送
-                                </Button>
-                              ) : (
-                                <Button
-                                  size='icon'
-                                  aria-label='发送回答'
-                                  disabled={locked || !work.draft.trim()}
-                                  onClick={() => void send()}
-                                >
-                                  <ArrowUp />
-                                </Button>
-                              )}
-                            </div>
-                          </>
-                        )}
-                      </div>
-                      {retryAudio && !busy && !work.pending && (
-                        <Button
-                          variant='ghost'
-                          size='sm'
-                          onClick={() => void transcribe(retryAudio)}
-                        >
-                          重试转写
-                        </Button>
+                          </label>
+                          <Button
+                            variant='ghost'
+                            size='icon'
+                            type='button'
+                            onClick={() => void send(work.pending || undefined)}
+                            className='hidden sm:inline-flex'
+                            aria-label={work.pending ? '重试发送' : '发送回答'}
+                            disabled={
+                              !!busy || (!work.pending && !work.draft.trim())
+                            }
+                          >
+                            <Send size={20} />
+                          </Button>
+                        </>
                       )}
-                      {work.transcriptionId && !work.pending && (
-                        <p className='mt-2 text-xs text-muted-foreground'>
-                          转写文字已加入草稿，检查后发送。
-                        </p>
-                      )}
-                      <div className='mt-2 flex justify-end'>
-                        <Button
-                          size='sm'
-                          variant='ghost'
-                          disabled={
-                            locked ||
-                            !!work.pending ||
-                            !session.messages.some(
-                              (m) => m.speaker === 'student'
-                            )
-                          }
-                          onClick={() => void finish()}
-                        >
-                          结束面试
-                        </Button>
-                      </div>
-                    </>
-                  )}
+                    </div>
+                    <Button
+                      type='button'
+                      onClick={() => void send(work.pending || undefined)}
+                      className='h-full sm:hidden'
+                      disabled={!!busy || (!work.pending && !work.draft.trim())}
+                    >
+                      <Send size={18} /> {work.pending ? '重试发送' : '发送'}
+                    </Button>
+                  </form>
+                )}
+                {retryAudio && !busy && !work.pending && (
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    onClick={() => void transcribe(retryAudio)}
+                  >
+                    重试转写
+                  </Button>
+                )}
+                {work.transcriptionId && !work.pending && (
+                  <p>转写文字已加入草稿，检查后发送。</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div
+              className={cn(
+                'absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col justify-center rounded-md border bg-card shadow-xs sm:static sm:z-auto sm:flex'
+              )}
+            >
+              <div className='flex flex-col items-center space-y-6'>
+                <div className='flex size-16 items-center justify-center rounded-full border-2 border-border'>
+                  <MessagesSquare className='size-8' />
                 </div>
-              </>
-            )}
-          </section>
-        </div>
+                <div className='space-y-2 text-center'>
+                  <h1 className='text-xl font-semibold'>Interview</h1>
+                  <p className='text-sm text-muted-foreground'>
+                    选择历史面试或开始新面试。
+                  </p>
+                </div>
+                <Button onClick={() => setNewOpen(true)}>新建面试</Button>
+                {error && <p role='alert'>{error}</p>}
+              </div>
+            </div>
+          )}
+        </section>
+        <Dialog open={newOpen} onOpenChange={setNewOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>新建面试</DialogTitle>
+            </DialogHeader>
+            <select
+              aria-label='选择岗位'
+              value={role}
+              onChange={(e) => setRole(e.target.value as RoleId)}
+            >
+              {roles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              disabled={locked}
+              onClick={() => {
+                newInterview()
+                void start()
+              }}
+            >
+              开始面试
+            </Button>
+          </DialogContent>
+        </Dialog>
       </Main>
     </>
   )

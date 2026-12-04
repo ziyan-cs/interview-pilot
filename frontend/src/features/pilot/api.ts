@@ -19,12 +19,14 @@ export type Message = {
   knowledge: Source[]
   request_id: string | null
   transcription_id: string | null
+  created_at?: string
 }
 export type Session = {
   id: string
   role_id: string
   status: string
   completed_questions: number
+  finished_at?: string | null
   followups: number
   current_question_id: string | null
   messages: Message[]
@@ -61,6 +63,7 @@ export type ReportData = {
   knowledge_evidence: Source[]
   voice_observations?: Record<string, unknown>[]
   notice: string
+  unanswered_question_ids?: string[]
 }
 export type Report = {
   status: 'pending' | 'generating' | 'ready' | 'failed'
@@ -77,7 +80,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new Error(body?.error?.message || `请求失败 (${response.status})`)
+    throw new Error(
+      body?.error?.message || body?.detail || `请求失败 (${response.status})`
+    )
   }
   return response.json() as Promise<T>
 }

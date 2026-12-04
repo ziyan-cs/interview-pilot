@@ -76,7 +76,7 @@ def message_dict(m):
     return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'transcription_id':m.transcription_id,'created_at':m.created_at.isoformat(),'knowledge':json.loads(m.knowledge) if m.knowledge else []}
 def snapshot(db, interview):
     messages = ordered_messages(db, interview.id)
-    return {'id':interview.id,'role_id':interview.role_id,'status':interview.status,'completed_questions':min(interview.question_index,4),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < 4 else None,'messages':[{**message_dict(m), 'knowledge': json.loads(m.knowledge) if m.speaker == 'student' and m.knowledge else []} for m in messages]}
+    return {'id':interview.id,'role_id':interview.role_id,'status':interview.status,'finished_at':interview.finished_at.isoformat() if interview.finished_at else None,'completed_questions':min(interview.question_index,4),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < 4 else None,'messages':[{**message_dict(m), 'knowledge': json.loads(m.knowledge) if m.speaker == 'student' and m.knowledge else []} for m in messages]}
 def lock_db(db): db.execute(text('BEGIN IMMEDIATE'))
 def add_question(db, interview):
     q = db.get(Question,json.loads(interview.question_ids)[interview.question_index])
@@ -109,7 +109,13 @@ def history(role_id: str | None=None, limit: int=50, offset: int=0):
     with Session() as db:
         query=select(Interview).order_by(Interview.created_at.desc()).limit(limit).offset(offset)
         if role_id: query=query.where(Interview.role_id==role_id)
-        return [{'id':i.id,'role_id':i.role_id,'status':i.status,'created_at':i.created_at.isoformat(),'report_status':(db.get(Report,i.id).status if db.get(Report,i.id) else None)} for i in db.scalars(query)]
+        result=[]
+        for i in db.scalars(query):
+            report=db.get(Report,i.id)
+            first=db.scalar(select(Message).where(Message.interview_id==i.id,Message.speaker=='assistant').order_by(Message.created_at,Message.id).limit(1))
+            data=json.loads(report.data) if report and report.status=='ready' and report.data else {}
+            result.append({'id':i.id,'role_id':i.role_id,'status':i.status,'created_at':i.created_at.isoformat(),'report_status':report.status if report else None,'complete':i.question_index>=len(config.CATEGORIES),'topic':first.text if first else None,'overall_score':data.get('overall_score')})
+        return result
 @app.get('/api/v1/interviews/{iid}', response_model=InterviewOut, tags=['面试'], summary='获取并恢复面试', responses=error_docs(404))
 def get_session(iid: str):
     with Session() as db: return snapshot(db,get_interview(db,iid))
@@ -239,7 +245,7 @@ def growth(role_id: str = Query(..., description='岗位 ID', examples=['cpp']))
     with Session() as db:
         if not db.get(Role,role_id): fail(404,'role_not_found','岗位不存在')
         rows=db.execute(select(Interview,Report).join(Report,Report.interview_id==Interview.id).where(Interview.role_id==role_id,Report.status=='ready').order_by(Interview.finished_at,Interview.id)).all()
-        return {'role_id':role_id,'points':[{'interview_id':i.id,'finished_at':i.finished_at.isoformat() if i.finished_at else None,'rubric_version':r.version,'overall_score':json.loads(r.data)['overall_score'],'dimensions':{k:json.loads(r.data)[k]['score'] for k in ('technical_correctness','depth','logic','relevance','expression')}} for i,r in rows]}
+        return {'role_id':role_id,'points':[{'interview_id':i.id,'finished_at':i.finished_at.isoformat() if i.finished_at else None,'rubric_version':r.version,'overall_score':json.loads(r.data)['overall_score'],'complete':i.question_index>=len(config.CATEGORIES),'dimensions':{k:json.loads(r.data)[k]['score'] for k in ('technical_correctness','depth','logic','relevance','expression')}} for i,r in rows]}
 
 @app.post('/api/v1/interviews/{iid}/transcriptions', status_code=201, response_model=TranscriptionOut, tags=['语音'], summary='本地转写并返回待确认文本', description='上传 16 位 PCM WAV；音频仅临时处理，不发送给 DeepSeek。返回的文本需用户确认后提交 answers。', responses=error_docs(404,409,413,422,503))
 async def create_transcription(iid: str, question_id: str = Form(..., description='当前主问题 ID', examples=['cpp-01']), audio: UploadFile = File(..., description='16 位 PCM WAV，最长 120 秒、最大 24 MiB')):
@@ -275,3 +281,7 @@ async def create_transcription(iid: str, question_id: str = Form(..., descriptio
         record=Transcription(id=uid(),interview_id=iid,question_id=question_id,text=transcript,metrics=json.dumps(metrics,ensure_ascii=False))
         db.add(record); db.commit()
         return {'id':record.id,'question_id':record.question_id,'text':record.text,'metrics':metrics,'requires_confirmation':True}
+
+# 延迟注册，避免路由模块在初始化时循环引用。
+from app.workspace_routes import router as workspace_router
+app.include_router(workspace_router)

@@ -7,7 +7,7 @@
 | 练习 | 复盘 | 学习 |
 | --- | --- | --- |
 | 岗位题库、文字面试、模型追问 | 五维评分、回答证据、改进建议 | 成长记录、岗位知识检索 |
-| 浏览器录音或 WAV 上传、本地转写、编辑确认 | 报告可追溯引用；声学统计不推断情绪 | 基于整理后的本地知识摘要提供参考 |
+| 浏览器录音或 WAV 上传、本地转写、编辑确认 | 报告可追溯引用；声学统计不推断情绪 | 只读 Markdown 索引、待审核片段及本地知识检索 |
 
 ![006 总览原型浅色界面](evidence/verification/006-visual/dashboard-light.png)
 
@@ -94,6 +94,12 @@ DEEPSEEK_MODEL=deepseek-flash
 
 文字面试不需要语音模型。语音功能使用本地 [SenseVoiceSmall INT8 模型](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17)，受 [FunASR 模型许可 1.1](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) 约束；推理使用 Apache-2.0 的 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。下载 [model.int8.onnx](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx) 和 [tokens.txt](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt) 至 `.models/sensevoice/`，或在 `.env` 配置 `ASR_MODEL_DIR`。文件 SHA-256 分别为 `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51` 和 `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`。
 
+### 知识工作台
+
+Knowledge 保留项目岗位知识检索，并支持只读浏览 Markdown。默认访问项目 `knowledge/`；若要使用其他本地目录，在根目录 `.env` 设置 `KNOWLEDGE_ALLOWED_ROOT=/允许访问的绝对目录` 并重启后端，再在页面选择该目录或其子目录。首次点击 **Build Index**，可查看实际扫描、变化和失败数量；索引按文件哈希增量更新。搜索支持文件名和内容关键词，结果可定位原文，文件可在新标签页阅读。
+
+选择片段后进入待审核列表。模型整理之前会显示拟发送的文件、具体文字及费用提示，必须主动确认；每次只发送所选片段及相对路径，结果按文件哈希缓存。模型或网络不可用不影响本地浏览和搜索。原始文件只读；索引、关键词、选中片段和模型结果保存在 Git 忽略的 `.knowledge-index/`，可能含个人信息，请自行管理。当前安全文件访问依赖 `O_NOFOLLOW` 和目录文件描述符，在不支持的平台上会拒绝访问；Windows 未验证。
+
 ## 一键启动
 
 依赖和 `.env` 准备完成后，在任意目录执行项目脚本。脚本检查环境、依赖和端口，启动前后端、等待就绪并尝试打开浏览器；在运行该脚本的终端按 **Ctrl+C** 同时停止服务。端口已被占用时会退出，不停止其他进程。
@@ -143,6 +149,7 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 ## 验证与限制
 
+- 011：针对性后端、统计和模拟浏览器交互测试通过；知识索引测试使用临时文件及模拟模型。Interview 在三个窗口尺寸下数值对照上游，尚未完成用户视觉验收。
 - 010：`corepack pnpm build` 通过；使用模拟 API 和音频的无截图浏览器测试验证新建面试、录音取消及确认、草稿保留、输入法、换行、失败重试、会话切换和刷新恢复。真人录音、实际后端联调和视觉效果由用户验收。
 - 009：离线针对性测试覆盖上下文保存、知识引用遮蔽、联网失败回退和六类回答的传递；用通用关键词各一次确认 Stack Exchange 和 Mozilla 搜索接口可访问；未调用真实模型，无法断言实际追问与评分质量。上下文超过 100,000 UTF-8 字节会明确失败并保留记录；当前超长会话无法无损分段生成报告。
 - 008：在 NixOS 上使用独立端口及临时数据库验证 uv 和标准 Python 一键启动、前后端 HTTP 就绪、开发代理、端口占用和 Ctrl+C 清理；不调用付费模型。Windows 脚本、自动打开实际浏览器及完整产品交互未实测。
@@ -159,7 +166,7 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 历史问答保留当时的路径：`001-backend-text-mvp.md`、`002-backend-text-mvp.md` 对应现 [002 原始开发记录](sessions/002-z-02-backend-text-mvp.md)；`002-development.md`、`003-development.md` 对应上述阶段记录，`003-real-api-evidence.json` 对应 [003 调用证据](sessions/003-z-02-real-api-evidence.json)。历史提到的 `sessions/README.md` 已移除，可通过 Git 历史查看。
 
-[008 交付与验证记录](docs/008-delivery.md) 汇总需求入口和启动设计；`docs/architecture/` 保存 API、设计建议和模型交互审查；`evidence/verification/` 保留历史截图及验证材料。`knowledge/` 中 `obsidian_summary` 是整理摘要，`source` 为相对原笔记根目录的路径；运行时不读取或修改笔记原件。
+[008 交付与验证记录](docs/008-delivery.md) 汇总需求入口和启动设计；[011 开发记录](sessions/011-response.md) 包含原版页面适配、知识工作台与验证情况；`docs/architecture/` 保存 API、设计建议和模型交互审查；`evidence/verification/` 保留历史截图及验证材料。`knowledge/` 中 `obsidian_summary` 是整理摘要，`source` 为相对原笔记根目录的路径；运行时不读取或修改笔记原件。
 
 ## 开源组件与来源
 

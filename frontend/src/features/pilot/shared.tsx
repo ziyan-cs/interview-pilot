@@ -1,14 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import { Badge } from '@/components/ui/badge'
 import { Header } from '@/components/layout/header'
-import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 
 export function PilotHeader({ section }: { section: string }) {
   return (
     <Header>
       <span className='text-sm font-medium'>{section}</span>
-      <Search className='ms-auto' />
+      <span className='ms-auto' />
       <ThemeSwitch />
     </Header>
   )

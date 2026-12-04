@@ -1,127 +1,488 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearch } from '@tanstack/react-router'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { Main } from '@/components/layout/main'
-import { type Source, request } from './api'
+import { type Source, json, request } from './api'
 import { roles, type RoleId } from './demo-data'
+import { KnowledgeTable } from './knowledge-table'
 import { PilotHeader } from './shared'
 
+type FileItem = {
+  path: string
+  title: string
+  digest: string
+  size: number
+  status?: string
+}
+type SearchItem = FileItem & { matches: { line: number; text: string }[] }
+type Review = {
+  id: number
+  path: string
+  digest: string
+  line: number
+  excerpt: string
+  summary: string | null
+  error: string | null
+}
+type IndexResult = {
+  state: string
+  root: string
+  scanned: number
+  changed: number
+  failed: number
+  failures: { path: string; error: string }[]
+  error: string | null
+}
+type Tree = { folders: Record<string, Tree>; files: FileItem[] }
+function FileTree({
+  node,
+  onOpen,
+}: {
+  node: Tree
+  onOpen: (p: string) => void
+}) {
+  return (
+    <div className='space-y-1 pl-3'>
+      {Object.entries(node.folders)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, child]) => (
+          <details key={name}>
+            <summary className='cursor-pointer'>{name}</summary>
+            <FileTree node={child} onOpen={onOpen} />
+          </details>
+        ))}
+      {node.files.map((f) => (
+        <button
+          className='block w-full truncate rounded p-1 text-left hover:bg-accent'
+          key={f.path}
+          title={f.path}
+          onClick={() => onOpen(f.path)}
+        >
+          {f.title}
+        </button>
+      ))}
+    </div>
+  )
+}
+function highlight(text: string, q: string) {
+  const n = q.trim()
+  if (!n) return text
+  const i = text.toLowerCase().indexOf(n.toLowerCase())
+  return i < 0 ? (
+    text
+  ) : (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + n.length)}</mark>
+      {text.slice(i + n.length)}
+    </>
+  )
+}
 export function Knowledge() {
-  const [role, setRole] = useState<RoleId>('cpp')
+  const params = useSearch({ from: '/_authenticated/knowledge/' })
+  const [root, setRoot] = useState('')
+  const [allowed, setAllowed] = useState('')
+  const [files, setFiles] = useState<FileItem[]>([])
+  const [review, setReview] = useState<Review[]>([])
   const [query, setQuery] = useState('')
-  const [items, setItems] = useState<Source[]>([])
-  const [searched, setSearched] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [results, setResults] = useState<SearchItem[]>([])
+  const [selected, setSelected] = useState<{
+    path: string
+    content: string
+    digest: string
+  } | null>(null)
+  const [index, setIndex] = useState<IndexResult | null>(null)
+  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  async function search() {
-    if (!query.trim()) return
-    setBusy(true)
+  const [notice, setNotice] = useState('')
+  const [role, setRole] = useState<RoleId>('cpp')
+  const [local, setLocal] = useState<Source[]>([])
+  async function refresh() {
+    const [c, f, r] = await Promise.all([
+      request<{ root: string; allowed_root: string }>('/workspace/config'),
+      request<FileItem[]>('/workspace/files'),
+      request<Review[]>('/workspace/review'),
+    ])
+    setRoot(c.root)
+    setAllowed(c.allowed_root)
+    setFiles(f)
+    setReview(r)
+  }
+  useEffect(() => {
+    void refresh().catch((e: unknown) =>
+      setError(e instanceof Error ? e.message : '加载失败')
+    )
+    if (params.path) void open(params.path, params.line)
+  }, [])
+  async function open(path: string, line?: number) {
     setError('')
     try {
-      setItems(
-        await request<Source[]>(
-          `/knowledge/search?role_id=${role}&q=${encodeURIComponent(query)}&limit=10`
-        )
+      setSelected(
+        await request(`/workspace/file?path=${encodeURIComponent(path)}`)
       )
-      setSearched(true)
+      if (line)
+        setTimeout(() => {
+          const el = document.getElementById(`line-${line}`)
+          if (el) {
+            const details = el.closest('details')
+            if (details) details.open = true
+            el.scrollIntoView({ block: 'center' })
+          }
+        }, 100)
     } catch (e) {
-      setItems([])
-      setError(e instanceof Error ? e.message : '检索失败')
-    } finally {
-      setBusy(false)
+      setError(e instanceof Error ? e.message : '读取失败')
     }
   }
+  async function saveRoot() {
+    setBusy('设置目录')
+    setError('')
+    try {
+      await request('/workspace/config', json({ path: root }))
+      setSelected(null)
+      setResults([])
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '设置失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  async function build() {
+    setBusy('建立索引')
+    setError('')
+    try {
+      await request('/workspace/index', { method: 'POST' })
+      for (;;) {
+        const status = await request<IndexResult>('/workspace/index/status')
+        setIndex(status)
+        if (status.state === 'done') {
+          await refresh()
+          break
+        }
+        if (status.state === 'failed')
+          throw new Error(status.error || '索引失败')
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '索引失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  async function find() {
+    if (!query.trim()) return
+    setBusy('搜索')
+    setError('')
+    try {
+      const [a, b] = await Promise.all([
+        request<SearchItem[]>(
+          `/workspace/search?q=${encodeURIComponent(query)}`
+        ),
+        request<Source[]>(
+          `/knowledge/search?role_id=${role}&q=${encodeURIComponent(query)}&limit=10`
+        ),
+      ])
+      setResults(a)
+      setLocal(b)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '搜索失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  async function select(line: number, excerpt: string) {
+    if (!selected) return
+    setError('')
+    try {
+      await request(
+        '/workspace/review',
+        json({ path: selected.path, line, excerpt })
+      )
+      await refresh()
+      setNotice('已加入待审核资料。')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '保存失败')
+    }
+  }
+  async function digest(item: Review) {
+    if (
+      !window.confirm(
+        `将向 DeepSeek 发送以下文件的所选片段（${item.excerpt.length} 字），可能产生费用。\n\n文件：${item.path}\n行号：${item.line}\n\n${item.excerpt}\n\n确认发送？`
+      )
+    )
+      return
+    setBusy('整理知识')
+    setError('')
+    setNotice('')
+    try {
+      const r = await request<{
+        cached: boolean
+        result: { summary: string; points: string[]; roles: string[] }
+      }>(
+        '/workspace/digest',
+        json({ id: item.id, digest: item.digest, confirm: true })
+      )
+      setNotice(r.cached ? '已使用缓存结果。' : '模型整理完成，结果待审核。')
+      await refresh()
+    } catch (e) {
+      await refresh().catch(() => {})
+      setError(e instanceof Error ? e.message : '模型整理失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  const tree = useMemo(() => {
+    const root: Tree = { folders: {}, files: [] }
+    for (const f of files) {
+      const parts = f.path.split('/')
+      parts.pop()
+      let n = root
+      for (const part of parts)
+        n = n.folders[part] ||= { folders: {}, files: [] }
+      n.files.push(f)
+    }
+    return root
+  }, [files])
+  const paragraphs = useMemo(() => {
+    if (!selected) return []
+    const lines = selected.content.split('\n')
+    const out: { line: number; text: string }[] = []
+    let start = 0,
+      part: string[] = []
+    for (let i = 0; i <= lines.length; i++) {
+      if (i === lines.length || !lines[i].trim()) {
+        if (part.length) out.push({ line: start + 1, text: part.join('\n') })
+        part = []
+      } else {
+        if (!part.length) start = i
+        part.push(lines[i])
+      }
+    }
+    return out
+  }, [selected])
   return (
     <>
-      <PilotHeader section='岗位知识库' />
-      <Main>
-        <h1 className='text-2xl font-semibold'>岗位知识库</h1>
-        <p className='mt-1 text-sm text-muted-foreground'>
-          按岗位检索后端实际收录的资料。
+      <PilotHeader section='Knowledge' />
+      <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
+        <div className='flex flex-wrap items-center justify-between gap-3'>
+          <div>
+            <h1 className='text-2xl font-semibold'>Knowledge</h1>
+            <p className='text-sm text-muted-foreground'>
+              只读浏览 Markdown 与项目岗位知识。
+            </p>
+          </div>
+          <Button onClick={() => void build()} disabled={!!busy}>
+            Build Index / 建立索引
+          </Button>
+        </div>
+        <div className='mt-4 flex gap-2'>
+          <Input
+            aria-label='知识库目录'
+            value={root}
+            onChange={(e) => setRoot(e.target.value)}
+          />
+          <Button
+            variant='outline'
+            disabled={!!busy}
+            onClick={() => void saveRoot()}
+          >
+            设置目录
+          </Button>
+        </div>
+        <p className='mt-1 text-xs text-muted-foreground'>
+          额外允许范围：{allowed || '加载中'}；其他目录需设置
+          KNOWLEDGE_ALLOWED_ROOT 并重启后端。
         </p>
         <form
-          className='mt-5 flex flex-wrap gap-2'
+          className='mt-4 flex gap-2'
           onSubmit={(e) => {
             e.preventDefault()
-            void search()
+            void find()
           }}
         >
           <Input
-            aria-label='搜索知识'
-            className='max-w-sm'
-            placeholder='搜索知识点'
+            aria-label='搜索文件与内容'
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            placeholder='搜索文件名与全文'
           />
           <select
-            aria-label='选择岗位'
-            className='rounded-md border bg-background px-3 text-sm'
+            className='rounded border bg-background px-2 text-sm'
             value={role}
-            onChange={(e) => {
-              setRole(e.target.value as RoleId)
-              setItems([])
-              setSearched(false)
-            }}
+            onChange={(e) => setRole(e.target.value as RoleId)}
           >
             {roles.map((r) => (
-              <option value={r.id} key={r.id}>
-                {r.name}
+              <option key={r.id} value={r.id}>
+                {r.short}
               </option>
             ))}
           </select>
-          <Button disabled={busy || !query.trim()}>
-            {busy ? '检索中…' : '搜索'}
-          </Button>
+          <Button disabled={!!busy || !query.trim()}>搜索</Button>
         </form>
+        {busy && <p className='mt-2 text-sm'>{busy}中…</p>}
         {error && (
-          <p role='alert' className='mt-3 text-sm text-destructive'>
+          <p role='alert' className='mt-2 text-sm text-destructive'>
             {error}
           </p>
         )}
-        <div className='mt-5 rounded-md border'>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>资料</TableHead>
-                <TableHead>来源</TableHead>
-                <TableHead>内容</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className='font-medium'>{s.title}</TableCell>
-                  <TableCell>{s.source}</TableCell>
-                  <TableCell>
-                    <details>
-                      <summary className='cursor-pointer'>查看片段</summary>
-                      <p className='mt-2 whitespace-pre-wrap text-muted-foreground'>
-                        {s.content}
-                      </p>
-                    </details>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-        {!items.length && (
-          <p className='py-10 text-center text-sm text-muted-foreground'>
-            {error
-              ? '检索不可用'
-              : searched
-                ? '没有匹配的资料'
-                : '输入关键词开始检索'}
+        {notice && (
+          <p role='status' className='mt-2 text-sm'>
+            {notice}
           </p>
         )}
+        {index && (
+          <details className='mt-3 text-sm'>
+            <summary>
+              索引
+              {index.state === 'running'
+                ? '进行中'
+                : index.state === 'done'
+                  ? '完成'
+                  : '失败'}
+              ：扫描 {index.scanned}，更新 {index.changed}，失败 {index.failed}
+            </summary>
+            <p>范围：{index.root}</p>
+            {index.failures.map((f) => (
+              <p key={f.path}>
+                {f.path}：{f.error}
+              </p>
+            ))}
+          </details>
+        )}
+        <KnowledgeTable data={files} onOpen={(path) => void open(path)} />
+        <div className='mt-5 grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]'>
+          <aside className='max-h-[70vh] overflow-auto rounded border p-3 text-sm'>
+            <p className='mb-2 font-medium'>Files · {files.length}</p>
+            <FileTree node={tree} onOpen={(p) => void open(p)} />
+            {!files.length && (
+              <p className='text-muted-foreground'>
+                暂无 Markdown 文件，请先建立索引。
+              </p>
+            )}
+          </aside>
+          <section className='min-w-0 space-y-5'>
+            {results.length > 0 && (
+              <div className='rounded border p-3'>
+                <h2 className='font-semibold'>搜索结果</h2>
+                {results.map((r) => (
+                  <div className='mt-2 text-sm' key={r.path}>
+                    <button
+                      className='font-medium underline'
+                      onClick={() => void open(r.path)}
+                    >
+                      {highlight(r.path, query)}
+                    </button>
+                    {r.matches.map((m) => (
+                      <button
+                        className='block text-left text-muted-foreground'
+                        key={m.line}
+                        onClick={() => void open(r.path, m.line)}
+                      >
+                        第 {m.line} 行：{highlight(m.text, query)}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+            {local.length > 0 && (
+              <details>
+                <summary>项目岗位知识（{local.length}）</summary>
+                {local.map((s) => (
+                  <p className='mt-2 text-sm' key={s.id}>
+                    {s.title} · {s.source}
+                  </p>
+                ))}
+              </details>
+            )}
+            {selected && (
+              <div className='rounded border p-4'>
+                <div className='flex justify-between gap-2'>
+                  <h2 className='font-semibold break-all'>{selected.path}</h2>
+                  <a
+                    className='shrink-0 text-sm underline'
+                    href={`/knowledge?path=${encodeURIComponent(selected.path)}`}
+                    target='_blank'
+                    rel='noreferrer'
+                  >
+                    新标签页打开
+                  </a>
+                </div>
+                <div className='mt-4 max-w-3xl space-y-2 text-sm leading-7 [&_a]:underline [&_h1]:text-xl [&_h2]:text-lg [&_li]:ml-5 [&_ul]:list-disc'>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {selected.content}
+                  </ReactMarkdown>
+                </div>
+                <details className='mt-5 border-t pt-3'>
+                  <summary>选择原文段落并查看位置</summary>
+                  {paragraphs.map((p) => (
+                    <div
+                      key={p.line}
+                      className='mt-3 rounded border p-2 text-sm'
+                    >
+                      <p className='whitespace-pre-wrap'>
+                        {p.text.split('\n').map((line, i) => (
+                          <span
+                            className='block'
+                            id={`line-${p.line + i}`}
+                            key={i}
+                          >
+                            {highlight(line, query)}
+                          </span>
+                        ))}
+                      </p>
+                      <Button
+                        size='sm'
+                        variant='ghost'
+                        onClick={() => void select(p.line, p.text)}
+                      >
+                        加入待审核 · 第 {p.line} 行
+                      </Button>
+                    </div>
+                  ))}
+                </details>
+              </div>
+            )}
+            <div className='rounded border p-4'>
+              <h2 className='font-semibold'>待审核资料</h2>
+              <p className='text-xs text-muted-foreground'>
+                模型只接收明确确认的单个片段，可能产生费用。
+              </p>
+              {review.map((r) => (
+                <details className='mt-3 text-sm' key={r.id}>
+                  <summary>
+                    {r.path} · 第 {r.line} 行 {r.summary ? '· 已整理' : ''}
+                  </summary>
+                  <p className='whitespace-pre-wrap'>{r.excerpt}</p>
+                  {r.error && (
+                    <p className='text-destructive'>上次失败：{r.error}</p>
+                  )}
+                  {r.summary && (
+                    <pre className='overflow-auto whitespace-pre-wrap'>
+                      {JSON.stringify(JSON.parse(r.summary), null, 2)}
+                    </pre>
+                  )}
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={!!busy}
+                    onClick={() => void digest(r)}
+                  >
+                    {r.summary ? '查看缓存结果' : '整理此片段'}
+                  </Button>
+                </details>
+              ))}
+              {!review.length && (
+                <p className='mt-2 text-sm text-muted-foreground'>
+                  选择原文段落加入。
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
       </Main>
     </>
   )

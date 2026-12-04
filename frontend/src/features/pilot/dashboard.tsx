@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Activity, ClipboardList, FileText, Target } from 'lucide-react'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,12 +14,14 @@ import { Main } from '@/components/layout/main'
 import { request } from './api'
 import { roles, type RoleId } from './demo-data'
 import { PilotHeader } from './shared'
+import { allHistory, calendar, comparable } from './statistics'
 
 export type GrowthPoint = {
   interview_id: string
   finished_at: string | null
   rubric_version: string
   overall_score: number
+  complete: boolean
 }
 export type History = {
   id: string
@@ -28,6 +29,9 @@ export type History = {
   status: string
   created_at: string
   report_status: string | null
+  complete: boolean
+  topic: string | null
+  overall_score: number | null
 }
 // 结构和布局沿用上游 dashboard/index.tsx；仅替换业务入口、卡片内容与真实数据。
 export function Dashboard() {
@@ -36,6 +40,7 @@ export function Dashboard() {
   const [history, setHistory] = useState<History[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [days, setDays] = useState(7)
   useEffect(() => {
     let live = true
     setLoading(true)
@@ -44,7 +49,7 @@ export function Dashboard() {
     setPoints([])
     Promise.all([
       request<{ points: GrowthPoint[] }>(`/growth?role_id=${role}`),
-      request<History[]>(`/interviews?role_id=${role}&limit=100`),
+      allHistory(role),
     ])
       .then(([g, h]) => {
         if (live) {
@@ -62,21 +67,34 @@ export function Dashboard() {
       live = false
     }
   }, [role])
-  const icons = [ClipboardList, Activity, FileText, Target]
+  const valid = comparable(points)
+  const latest = valid[valid.length - 1]
+  const previous = valid[valid.length - 2]
+  const completeCount = history.filter((h) => h.complete).length
   const stats = [
-    ['面试记录', `${history.length}`, '最多显示最近 100 场'],
+    ['累计面试', `${history.length}`, '当前岗位全部会话'],
     [
-      '已完成',
-      `${history.filter((h) => h.status === 'completed').length}`,
-      '最近记录',
+      '完整面试完成率',
+      history.length
+        ? `${Math.round((completeCount / history.length) * 100)}%`
+        : '—',
+      '已答完全部主问题 / 全部会话',
     ],
-    ['评估报告', `${points.length}`, '当前岗位'],
     [
-      '最近评分',
-      points.length ? `${points[points.length - 1].overall_score}` : '—',
-      '不同评分标准不宜直接比较',
+      '最近有效评分',
+      latest ? `${latest.overall_score}` : '—',
+      latest ? `完整面试 · 标准 ${latest.rubric_version}` : '暂无完整面试报告',
+    ],
+    [
+      '可比分数变化',
+      latest && previous
+        ? `${(latest.overall_score - previous.overall_score).toFixed(1)} 分`
+        : '—',
+      '同岗位、同标准、完整面试',
     ],
   ]
+  const chart = calendar(valid, days)
+
   return (
     <>
       <PilotHeader section='Dashboard' />
@@ -120,37 +138,136 @@ export function Dashboard() {
               </p>
             )}
             <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
-              {stats.map(([name, value, detail], index) => (
-                <Card key={name}>
-                  <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                    <CardTitle className='text-sm font-medium'>
-                      {name}
-                    </CardTitle>
-                    {(() => {
-                      const Icon = icons[index]
-                      return <Icon className='h-4 w-4 text-muted-foreground' />
-                    })()}
-                  </CardHeader>
-                  <CardContent>
-                    <div className='text-2xl font-bold'>
-                      {loading || error ? '—' : value}
-                    </div>
-                    <p className='text-xs text-muted-foreground'>{detail}</p>
-                  </CardContent>
-                </Card>
-              ))}
+              <Card>
+                <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
+                  <CardTitle className='text-sm font-medium'>
+                    {stats[0][0]}
+                  </CardTitle>
+                  <svg
+                    xmlns='http://www.w3.org/2000/svg'
+                    viewBox='0 0 24 24'
+                    fill='none'
+                    stroke='currentColor'
+                    strokeLinecap='round'
+                    strokeLinejoin='round'
+                    strokeWidth='2'
+                    className='h-4 w-4 text-muted-foreground'
+                  >
+                    <path d='M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' />
+                  </svg>
+                </CardHeader>
+                <CardContent>
+                  <div className='text-2xl font-bold'>
+                    {loading || error ? '—' : stats[0][1]}
+                  </div>
+                  <p className='text-xs text-muted-foreground'>{stats[0][2]}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
+                  <CardTitle className='text-sm font-medium'>
+                    {stats[1][0]}
+                  </CardTitle>
+                  <svg
+                    xmlns='http://www.w3.org/2000/svg'
+                    viewBox='0 0 24 24'
+                    fill='none'
+                    stroke='currentColor'
+                    strokeLinecap='round'
+                    strokeLinejoin='round'
+                    strokeWidth='2'
+                    className='h-4 w-4 text-muted-foreground'
+                  >
+                    <path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' />
+                    <circle cx='9' cy='7' r='4' />
+                    <path d='M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' />
+                  </svg>
+                </CardHeader>
+                <CardContent>
+                  <div className='text-2xl font-bold'>
+                    {loading || error ? '—' : stats[1][1]}
+                  </div>
+                  <p className='text-xs text-muted-foreground'>{stats[1][2]}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
+                  <CardTitle className='text-sm font-medium'>
+                    {stats[2][0]}
+                  </CardTitle>
+                  <svg
+                    xmlns='http://www.w3.org/2000/svg'
+                    viewBox='0 0 24 24'
+                    fill='none'
+                    stroke='currentColor'
+                    strokeLinecap='round'
+                    strokeLinejoin='round'
+                    strokeWidth='2'
+                    className='h-4 w-4 text-muted-foreground'
+                  >
+                    <rect width='20' height='14' x='2' y='5' rx='2' />
+                    <path d='M2 10h20' />
+                  </svg>
+                </CardHeader>
+                <CardContent>
+                  <div className='text-2xl font-bold'>
+                    {loading || error ? '—' : stats[2][1]}
+                  </div>
+                  <p className='text-xs text-muted-foreground'>{stats[2][2]}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
+                  <CardTitle className='text-sm font-medium'>
+                    {stats[3][0]}
+                  </CardTitle>
+                  <svg
+                    xmlns='http://www.w3.org/2000/svg'
+                    viewBox='0 0 24 24'
+                    fill='none'
+                    stroke='currentColor'
+                    strokeLinecap='round'
+                    strokeLinejoin='round'
+                    strokeWidth='2'
+                    className='h-4 w-4 text-muted-foreground'
+                  >
+                    <path d='M22 12h-4l-3 9L9 3l-3 9H2' />
+                  </svg>
+                </CardHeader>
+                <CardContent>
+                  <div className='text-2xl font-bold'>
+                    {loading || error ? '—' : stats[3][1]}
+                  </div>
+                  <p className='text-xs text-muted-foreground'>{stats[3][2]}</p>
+                </CardContent>
+              </Card>
             </div>
             <div className='grid grid-cols-1 gap-4 lg:grid-cols-7'>
               <Card className='col-span-1 lg:col-span-4'>
                 <CardHeader>
-                  <CardTitle>Overview</CardTitle>
+                  <CardTitle className='flex justify-between'>
+                    Overview{' '}
+                    <select
+                      aria-label='趋势时间范围'
+                      value={days}
+                      onChange={(e) => setDays(Number(e.target.value))}
+                      className='bg-background text-sm font-normal'
+                    >
+                      <option value={7}>最近 7 天</option>
+                      <option value={14}>最近 14 天</option>
+                      <option value={30}>最近 30 天</option>
+                    </select>
+                  </CardTitle>
+                  <CardDescription>
+                    同岗位、最近标准版本的完整面试；每日最近一份报告（UTC 日期）
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className='ps-2'>
-                  {points.length ? (
+                  {chart.some((p) => p.score !== null) ? (
                     <ResponsiveContainer width='100%' height={350}>
-                      <BarChart data={points}>
+                      <BarChart data={chart}>
                         <XAxis
-                          dataKey='finished_at'
+                          dataKey='date'
                           tickFormatter={(v: string | null) =>
                             v?.slice(5, 10) || ''
                           }
@@ -168,7 +285,8 @@ export function Dashboard() {
                           axisLine={false}
                         />
                         <Bar
-                          dataKey='overall_score'
+                          dataKey='score'
+                          maxBarSize={32}
                           fill='currentColor'
                           radius={[4, 4, 0, 0]}
                           className='fill-primary'
@@ -181,7 +299,7 @@ export function Dashboard() {
                         ? '加载中…'
                         : error
                           ? '记录暂不可用'
-                          : '完成面试并生成报告后查看成长趋势。'}
+                          : '所选时间范围内暂无可比报告。'}
                     </p>
                   )}
                 </CardContent>
