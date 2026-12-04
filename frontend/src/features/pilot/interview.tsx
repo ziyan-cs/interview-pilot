@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
@@ -14,7 +14,7 @@ import {
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { cn } from '@/lib/utils'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -34,6 +34,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Main } from '@/components/layout/main'
 import {
+  type Interviewer,
   type Answer,
   type Report,
   type Session,
@@ -43,7 +44,8 @@ import {
 } from './api'
 import { toWav } from './audio'
 import { type History } from './dashboard'
-import { roles, type RoleId } from './demo-data'
+import { type RoleId } from './demo-data'
+import { InterviewerDialog } from './interviewer-dialog'
 import { PilotHeader } from './shared'
 
 type Pending = { iid: string; body: Answer }
@@ -90,6 +92,13 @@ export function Interview() {
   const [role, setRole] = useState<RoleId>(search.role)
   const [session, setSession] = useState<Session | null>(null)
   const [work, setWork] = useState<Work>(emptyWork)
+  const [profiles, setProfiles] = useState<Interviewer[]>([])
+  const [selectedId, setSelectedId] = useState('')
+  const [profileEditor, setProfileEditor] = useState<'create' | 'edit' | null>(
+    null
+  )
+  const [profileInfo, setProfileInfo] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [history, setHistory] = useState<History[]>([])
   const [historyMore, setHistoryMore] = useState(true)
   const [report, setReport] = useState<Report | null>(null)
@@ -102,6 +111,7 @@ export function Interview() {
   const [mobileSelected, setMobileSelected] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const nearBottom = useRef(true)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const recorderRef = useRef<MediaRecorder | null>(null)
@@ -119,6 +129,13 @@ export function Interview() {
     const el = scrollRef.current
     if (el && nearBottom.current) el.scrollTop = 0
   }, [session?.messages, busy])
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (el) {
+      el.style.height = 'auto'
+      el.style.height = `${Math.min(Math.max(el.scrollHeight, 32), 160)}px`
+    }
+  }, [work.draft, session])
   function stopAudio() {
     if (animation.current !== null) cancelAnimationFrame(animation.current)
     if (clock.current) clearInterval(clock.current)
@@ -131,7 +148,19 @@ export function Interview() {
   }
   useEffect(() => {
     mounted.current = true
-    void loadHistory(0)
+    void request<Interviewer[]>('/interviewers')
+      .then((data) => {
+        if (!mounted.current) return
+        setProfiles(data)
+        setSelectedId(
+          (current) =>
+            current ||
+            data.find((p) => p.role_id === search.role)?.id ||
+            data[0]?.id ||
+            ''
+        )
+      })
+      .catch((e: unknown) => setError(errorMessage(e)))
     const id = sessionStorage.getItem(lastKey)
     if (id && !search.new) void restore(id)
     if (search.new) setNewOpen(true)
@@ -142,10 +171,11 @@ export function Interview() {
       stopAudio()
     }
   }, [])
-  async function loadHistory(offset: number) {
+  async function loadHistory(offset: number, profileId = selectedId) {
+    if (!profileId) return
     try {
       const items = await request<History[]>(
-        `/interviews?limit=100&offset=${offset}`
+        `/interviews?limit=100&offset=${offset}&interviewer_id=${encodeURIComponent(profileId)}`
       )
       if (!mounted.current) return
       setHistory((old) => (offset ? [...old, ...items] : items))
@@ -171,8 +201,10 @@ export function Interview() {
       const data = await request<Session>(
         `/interviews/${encodeURIComponent(id)}`
       )
-      if (!mounted.current) return
+      if (!mounted.current || !data.interviewer_id) return
       const stored = loadWork(id)
+      setSelectedId(data.interviewer_id)
+      setHistoryOpen(false)
       setWork(stored)
       setSession(data)
       setMobileSelected(true)
@@ -204,7 +236,10 @@ export function Interview() {
     try {
       const data = await request<Session>(
         '/interviews',
-        json({ role_id: role })
+        json({
+          role_id: profiles.find((p) => p.id === selectedId)?.role_id || role,
+          interviewer_id: selectedId,
+        })
       )
       setWork(emptyWork())
       setSession(data)
@@ -400,15 +435,32 @@ export function Interview() {
   }
   const active = session?.status === 'active'
   const locked = !!busy || recording
-  const name = roles.find((r) => r.id === role)?.name
+  const selected = profiles.find((p) => p.id === selectedId)
+  const displayProfile = session?.interviewer_snapshot || selected
+  function chooseProfile(p: Interviewer) {
+    if (locked) return
+    if (p.id === selectedId) {
+      setMobileSelected(true)
+      return
+    }
+    newInterview()
+    setSelectedId(p.id)
+    setRole(p.role_id)
+    setMobileSelected(true)
+  }
+  function showHistory() {
+    setHistory([])
+    setHistoryOpen(true)
+    void loadHistory(0, selectedId)
+  }
   const grouped = new Map<string, NonNullable<Session['messages']>>()
   for (const m of session?.messages || []) {
     const day = m.created_at?.slice(0, 10) || '日期不可用'
     grouped.set(day, [...(grouped.get(day) || []), m])
   }
   // 布局来自上游 features/chats/index.tsx；会话、语音和报告使用真实 API。
-  const filtered = history.filter((h) =>
-    `${roles.find((r) => r.id === h.role_id)?.name || ''} ${h.topic || ''}`
+  const filtered = profiles.filter((p) =>
+    `${p.name} ${p.identity}`
       .toLowerCase()
       .includes(historySearch.trim().toLowerCase())
   )
@@ -421,16 +473,16 @@ export function Interview() {
             <div className='sticky top-0 z-10 -mx-4 bg-background px-4 pb-3 shadow-md sm:static sm:z-auto sm:mx-0 sm:p-0 sm:shadow-none'>
               <div className='flex items-center justify-between py-2'>
                 <div className='flex gap-2'>
-                  <h1 className='text-2xl font-bold'>Inbox</h1>
+                  <h1 className='text-2xl font-bold'>Interviewers</h1>
                   <MessagesSquare size={20} />
                 </div>
                 <Button
                   size='icon'
                   variant='ghost'
                   disabled={locked}
-                  onClick={() => setNewOpen(true)}
+                  onClick={() => setProfileEditor('create')}
                   className='rounded-lg'
-                  aria-label='新建面试'
+                  aria-label='新建面试官'
                 >
                   <Edit size={24} className='stroke-muted-foreground' />
                 </Button>
@@ -442,11 +494,11 @@ export function Interview() {
                 )}
               >
                 <SearchIcon size={15} className='me-2 stroke-slate-500' />
-                <span className='sr-only'>搜索历史面试</span>
+                <span className='sr-only'>搜索面试官</span>
                 <input
                   type='text'
                   className='w-full flex-1 bg-inherit text-sm focus-visible:outline-hidden'
-                  placeholder='Search interviews...'
+                  placeholder='Search interviewers...'
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
                 />
@@ -454,64 +506,41 @@ export function Interview() {
             </div>
             <ScrollArea className='-mx-3 h-full overflow-scroll p-3'>
               {filtered.map((item) => (
-                <div key={item.id}>
+                <Fragment key={item.id}>
                   <button
                     type='button'
                     disabled={locked}
                     className={cn(
                       'group hover:bg-accent hover:text-accent-foreground',
                       'flex w-full rounded-md px-2 py-2 text-start text-sm',
-                      session?.id === item.id && 'sm:bg-muted'
+                      selectedId === item.id && 'sm:bg-muted'
                     )}
-                    onClick={() => void restore(item.id)}
+                    onClick={() => chooseProfile(item)}
                   >
                     <div className='flex gap-2'>
                       <Avatar>
-                        <AvatarFallback>
-                          {item.role_id === 'cpp' ? 'C++' : 'Web'}
-                        </AvatarFallback>
+                        <AvatarImage src={item.avatar} alt={item.name} />
+                        <AvatarFallback>{item.name.slice(0, 1)}</AvatarFallback>
                       </Avatar>
                       <div>
                         <span className='col-start-2 row-span-2 font-medium'>
-                          {roles.find((r) => r.id === item.role_id)?.short ||
-                            '岗位面试'}
+                          {item.name}
                         </span>
                         <span className='col-start-2 row-span-2 row-start-2 line-clamp-2 text-ellipsis text-muted-foreground group-hover:text-accent-foreground/90'>
-                          {item.topic || '题目暂无'} ·{' '}
-                          {item.created_at.slice(0, 10)} ·{' '}
-                          {item.status === 'active'
-                            ? '进行中'
-                            : item.report_status === 'failed'
-                              ? '报告失败'
-                              : item.report_status === 'ready'
-                                ? '已完成'
-                                : '待生成报告'}
-                          {item.overall_score != null
-                            ? ` · ${item.overall_score} 分`
-                            : ''}
+                          {item.identity}
                         </span>
                       </div>
                     </div>
                   </button>
                   <Separator className='my-1' />
-                </div>
+                </Fragment>
               ))}
-              {historyMore && (
-                <Button
-                  variant='ghost'
-                  size='sm'
-                  disabled={locked}
-                  onClick={() => void loadHistory(history.length)}
-                >
-                  加载更多
-                </Button>
-              )}
             </ScrollArea>
           </div>
           {session ? (
             <div
               className={cn(
-                'absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:flex sm:rounded-md',
+                'absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:-mt-6 sm:flex sm:rounded-md',
                 mobileSelected && 'inset-s-0 flex'
               )}
             >
@@ -527,16 +556,20 @@ export function Interview() {
                   </Button>
                   <div className='flex items-center gap-2 lg:gap-4'>
                     <Avatar className='size-9 lg:size-11'>
+                      <AvatarImage
+                        src={displayProfile?.avatar}
+                        alt={displayProfile?.name || '面试官'}
+                      />
                       <AvatarFallback>
-                        {role === 'cpp' ? 'C++' : 'Web'}
+                        {displayProfile?.name?.slice(0, 1) || '面'}
                       </AvatarFallback>
                     </Avatar>
                     <div>
                       <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
-                        {name}
+                        {displayProfile?.name || '面试官'}
                       </span>
                       <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
-                        {active ? '进行中' : '面试已结束'}
+                        {displayProfile?.identity || '身份未记录'}
                       </span>
                     </div>
                   </div>
@@ -558,6 +591,37 @@ export function Interview() {
                         已完成 {session.completed_questions} 题 · 追问{' '}
                         {session.followups} 次
                       </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        disabled={locked}
+                        onSelect={() => setNewOpen(true)}
+                      >
+                        新建面试
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={locked}
+                        onSelect={() => {
+                          newInterview()
+                          setNewOpen(true)
+                        }}
+                      >
+                        清空当前对话并重新开始
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={locked}
+                        onSelect={showHistory}
+                      >
+                        历史面试
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setProfileInfo(true)}>
+                        角色资料
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={locked}
+                        onSelect={() => setProfileEditor('edit')}
+                      >
+                        编辑角色
+                      </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       {active ? (
                         <DropdownMenuItem
@@ -729,27 +793,14 @@ export function Interview() {
                                 className='stroke-muted-foreground'
                               />
                             </Button>
-                            <label>
-                              上传 WAV
-                              <input
-                                className='sr-only'
-                                type='file'
-                                accept='.wav,audio/wav'
-                                disabled={locked || !!work.pending}
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0]
-                                  if (file) void transcribe(file)
-                                  e.target.value = ''
-                                }}
-                              />
-                            </label>
                           </div>
                           <label className='flex-1'>
                             <span className='sr-only'>面试回答</span>
                             <textarea
+                              ref={inputRef}
                               aria-label='面试回答'
-                              placeholder='Type your messages...'
-                              className='h-8 w-full bg-inherit focus-visible:outline-hidden'
+                              placeholder='Type your answer...'
+                              className='h-8 w-full resize-none bg-inherit focus-visible:outline-hidden'
                               value={work.draft}
                               maxLength={10000}
                               disabled={!!busy || !!work.pending}
@@ -821,21 +872,91 @@ export function Interview() {
           ) : (
             <div
               className={cn(
-                'absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col justify-center rounded-md border bg-card shadow-xs sm:static sm:z-auto sm:flex'
+                'absolute inset-0 start-full z-50 hidden w-full flex-1 flex-col border bg-background shadow-xs sm:static sm:z-auto sm:-mt-6 sm:flex sm:rounded-md',
+                mobileSelected && 'inset-s-0 flex'
               )}
             >
-              <div className='flex flex-col items-center space-y-6'>
-                <div className='flex size-16 items-center justify-center rounded-full border-2 border-border'>
-                  <MessagesSquare className='size-8' />
+              {selected && (
+                <div className='mb-1 flex flex-none justify-between bg-card p-4 shadow-lg sm:rounded-t-md'>
+                  <div className='flex gap-3'>
+                    <Button
+                      size='icon'
+                      variant='ghost'
+                      className='-ms-2 h-full sm:hidden'
+                      onClick={() => setMobileSelected(false)}
+                    >
+                      <ArrowLeft className='rtl:rotate-180' />
+                    </Button>
+                    <div className='flex items-center gap-2 lg:gap-4'>
+                      <Avatar className='size-9 lg:size-11'>
+                        <AvatarImage
+                          src={selected.avatar}
+                          alt={selected.name}
+                        />
+                        <AvatarFallback>
+                          {selected.name.slice(0, 1)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
+                          {selected.name}
+                        </span>
+                        <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
+                          {selected.identity}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className='-me-1 flex items-center gap-1 lg:gap-2'>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size='icon'
+                          variant='ghost'
+                          aria-label='面试选项'
+                          className='h-10 rounded-md sm:h-8 sm:w-4 lg:h-10 lg:w-6'
+                        >
+                          <MoreVertical className='stroke-muted-foreground sm:size-5' />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align='end'>
+                        <DropdownMenuItem onSelect={() => setNewOpen(true)}>
+                          新建面试
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={showHistory}>
+                          历史面试
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setProfileInfo(true)}>
+                          角色资料
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => setProfileEditor('edit')}
+                        >
+                          编辑角色
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </div>
-                <div className='space-y-2 text-center'>
-                  <h1 className='text-xl font-semibold'>Interview</h1>
-                  <p className='text-sm text-muted-foreground'>
-                    选择历史面试或开始新面试。
-                  </p>
+              )}
+              <div className='flex flex-1 flex-col justify-center'>
+                <div className='flex flex-col items-center space-y-6'>
+                  <div className='flex size-16 items-center justify-center rounded-full border-2 border-border'>
+                    <MessagesSquare className='size-8' />
+                  </div>
+                  <div className='space-y-2 text-center'>
+                    <h1 className='text-xl font-semibold'>Interview</h1>
+                    <p className='text-sm text-muted-foreground'>
+                      {selected
+                        ? '虚拟面试官 · 尚未开始面试。'
+                        : '请选择面试官。'}
+                    </p>
+                  </div>
+                  <Button disabled={!selected} onClick={() => setNewOpen(true)}>
+                    开始面试
+                  </Button>
+                  {error && <p role='alert'>{error}</p>}
                 </div>
-                <Button onClick={() => setNewOpen(true)}>新建面试</Button>
-                {error && <p role='alert'>{error}</p>}
               </div>
             </div>
           )}
@@ -845,26 +966,106 @@ export function Interview() {
             <DialogHeader>
               <DialogTitle>新建面试</DialogTitle>
             </DialogHeader>
-            <select
-              aria-label='选择岗位'
-              value={role}
-              onChange={(e) => setRole(e.target.value as RoleId)}
-            >
-              {roles.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+            <p>
+              {selected?.name} · {selected?.identity}
+            </p>
+            <p>原有面试保留在历史中。</p>
+            <p>
+              目标岗位：{selected?.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'}
+            </p>
             <Button
-              disabled={locked}
+              disabled={locked || !selected}
               onClick={() => {
-                newInterview()
-                void start()
+                if (selected) {
+                  setRole(selected.role_id)
+                  newInterview()
+                  void start()
+                }
               }}
             >
               开始面试
             </Button>
+          </DialogContent>
+        </Dialog>
+        <InterviewerDialog
+          open={profileEditor !== null}
+          profile={profileEditor === 'edit' ? selected || null : null}
+          onOpenChange={(open) => {
+            if (!open) setProfileEditor(null)
+          }}
+          onSaved={(profile) => {
+            setProfiles((old) => {
+              const found = old.some((p) => p.id === profile.id)
+              return found
+                ? old.map((p) => (p.id === profile.id ? profile : p))
+                : [...old, profile]
+            })
+            if (!session) {
+              setSelectedId(profile.id)
+              setRole(profile.role_id)
+            }
+          }}
+        />
+        <Dialog open={profileInfo} onOpenChange={setProfileInfo}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                {session ? '本场面试角色快照' : '角色资料'}
+              </DialogTitle>
+            </DialogHeader>
+            {displayProfile && (
+              <div>
+                <p>
+                  {displayProfile.name} · {displayProfile.identity}
+                </p>
+                <p>
+                  目标岗位：
+                  {displayProfile.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'}
+                </p>
+                <p>模拟公司：{displayProfile.company || '未设置'}</p>
+                <p>背景：{displayProfile.background || '未设置'}</p>
+                <p>专项：{displayProfile.specialties || '未设置'}</p>
+                <p>
+                  风格：{displayProfile.style || '未设置'} · 难度：
+                  {displayProfile.difficulty || '未设置'}
+                </p>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+        <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>历史面试 · {selected?.name}</DialogTitle>
+            </DialogHeader>
+            <div className='max-h-96 overflow-y-auto'>
+              {history.map((item) => (
+                <Button
+                  key={item.id}
+                  variant='ghost'
+                  className='w-full justify-start'
+                  onClick={() => void restore(item.id)}
+                >
+                  {item.created_at.slice(0, 10)} · {item.topic || '面试'} ·{' '}
+                  {item.status === 'active'
+                    ? '进行中'
+                    : item.report_status === 'ready'
+                      ? '报告已生成'
+                      : item.report_status === 'failed'
+                        ? '报告失败'
+                        : '待生成报告'}
+                </Button>
+              ))}
+              {!history.length && <p>暂无历史面试。</p>}
+              {historyMore && (
+                <Button
+                  variant='ghost'
+                  onClick={() => void loadHistory(history.length)}
+                >
+                  加载更多
+                </Button>
+              )}
+            </div>
           </DialogContent>
         </Dialog>
       </Main>

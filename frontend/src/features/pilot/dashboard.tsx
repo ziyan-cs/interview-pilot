@@ -22,6 +22,7 @@ export type GrowthPoint = {
   rubric_version: string
   overall_score: number
   complete: boolean
+  comparison_key?: string | null
 }
 export type History = {
   id: string
@@ -32,6 +33,8 @@ export type History = {
   complete: boolean
   topic: string | null
   overall_score: number | null
+  interviewer_id?: string | null
+  interviewer_name?: string | null
 }
 // 结构和布局沿用上游 dashboard/index.tsx；仅替换业务入口、卡片内容与真实数据。
 export function Dashboard() {
@@ -90,7 +93,7 @@ export function Dashboard() {
       latest && previous
         ? `${(latest.overall_score - previous.overall_score).toFixed(1)} 分`
         : '—',
-      '同岗位、同标准、完整面试',
+      '同岗位、同专项、同标准、完整面试',
     ],
   ]
   const chart = calendar(valid, days)
@@ -259,7 +262,8 @@ export function Dashboard() {
                     </select>
                   </CardTitle>
                   <CardDescription>
-                    同岗位、最近标准版本的完整面试；每日最近一份报告（UTC 日期）
+                    同岗位、同专项、最近标准版本的完整面试；每日最近一份报告（UTC
+                    日期）
                   </CardDescription>
                 </CardHeader>
                 <CardContent className='ps-2'>

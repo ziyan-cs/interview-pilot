@@ -32,6 +32,8 @@ class Interview(Base):
     question_index: Mapped[int] = mapped_column(default=0)
     followups: Mapped[int] = mapped_column(default=0)
     pending_request: Mapped[str | None] = mapped_column(nullable=True)
+    interviewer_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    interviewer_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 class Message(Base):
@@ -62,3 +64,10 @@ class Transcription(Base):
     text: Mapped[str] = mapped_column(Text)
     metrics: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+class InterviewerProfile(Base):
+    __tablename__ = 'interviewer_profiles'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    data: Mapped[str] = mapped_column(Text)
+    builtin: Mapped[bool] = mapped_column(default=False)
+    sort_order: Mapped[int] = mapped_column(default=100)

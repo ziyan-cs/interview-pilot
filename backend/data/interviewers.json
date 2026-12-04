@@ -1,0 +1,8 @@
+[
+ {"id":"alex","name":"陈远","identity":"C++ 后端技术专家","role_id":"cpp","avatar":"/avatars/interviewers/alex.png","company":"","background":"关注 C++ 后端的资源生命周期、并发与网络服务实践。","specialties":"并发编程、网络通信、资源管理","style":"专业、循序深入","difficulty":"标准"},
+ {"id":"claire","name":"林清","identity":"Web 前端技术负责人","role_id":"web","avatar":"/avatars/interviewers/claire.png","company":"","background":"关注现代 Web 应用的框架原理、浏览器机制与工程实践。","specialties":"框架原理、浏览器、前端工程化","style":"专业、重视原理","difficulty":"标准"},
+ {"id":"victor","name":"周衡","identity":"资深系统架构师","role_id":"cpp","avatar":"/avatars/interviewers/victor.png","company":"","background":"关注系统设计、性能分析和工程方案的边界与取舍。","specialties":"系统设计、架构分析、性能优化","style":"深入分析、关注取舍","difficulty":"标准"},
+ {"id":"ethan","name":"许程","identity":"全栈开发工程师","role_id":"web","avatar":"/avatars/interviewers/ethan.png","company":"","background":"关注项目实现、端到端工程实践和问题排查。","specialties":"项目深挖、工程实践","style":"结合项目、关注细节","difficulty":"标准"},
+ {"id":"grace","name":"苏宁","identity":"技术招聘 HR","role_id":"web","avatar":"/avatars/interviewers/grace.png","company":"","background":"关注职业规划、行为案例和团队沟通。","specialties":"行为面试、沟通、职业规划","style":"正式、注重事实","difficulty":"标准"},
+ {"id":"marcus","name":"沈毅","identity":"研发部门负责人","role_id":"cpp","avatar":"/avatars/interviewers/marcus.png","company":"","background":"关注综合能力、技术决策和团队协作。","specialties":"综合能力、技术决策、团队协作","style":"专业、关注决策","difficulty":"标准"}
+]

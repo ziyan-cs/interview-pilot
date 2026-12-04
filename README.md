@@ -1,6 +1,6 @@
 # Interview Pilot · 面试领航员
 
-面向 IT 专业学生的本地中文模拟面试与学习辅助工具。选择 C++ 后端或 Web 前端岗位，练习真实题目，通过回答证据、知识片段和岗位评分标准获得复盘建议。项目为本机单用户设计，报告仅供学习参考，不代表招聘结论。
+面向 IT 专业学生的本地中文模拟面试与学习辅助工具。选择虚拟面试官及其 C++ 后端或 Web 前端岗位，练习真实题目，通过回答证据、知识片段和岗位评分标准获得复盘建议。项目为本机单用户设计，报告仅供学习参考，不代表招聘结论。
 
 ## 功能展示
 
@@ -42,7 +42,7 @@ tests/          后端测试
 ## 环境与首次安装
 
 - Linux：Python **3.12**、Node.js **24**、Corepack、pnpm（由 Corepack 按前端配置启用）；uv 方式还需要 `uv`。本机 NixOS 已验证一键启动；Windows PowerShell 脚本未实测。
-- 后端首次启动会迁移并初始化 SQLite（默认根目录 `interview.db`）；启动器不自动安装依赖。不要把数据库、`.env`、个人笔记原件或模型权重提交到 Git。
+- 后端首次启动会迁移并初始化 SQLite（默认根目录 `interview.db`）；启动器不自动安装依赖。 012 新增角色快照迁移，升级前请备份数据库；已运行的旧服务需重启后才会生效。不要把数据库、`.env`、个人笔记原件或模型权重提交到 Git。
 
 在项目根目录选择一种后端依赖安装方式：
 
@@ -140,15 +140,16 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 ## 使用流程与 API
 
-1. 打开前端，选择岗位并开始面试；回答支持 Markdown 和代码。提交回答会发起真实模型调用。
-2. 如需语音，可在输入框录音或上传 16 位 PCM WAV（单声道或双声道，16、22.05、24、44.1、48 kHz，0.5–120 秒且不超过 24 MiB）。录音确认后才转写，结果追加到已有草稿；检查或编辑后主动发送，才提交回答。录音需要安全上下文与麦克风权限。
+1. 打开 Interview，选择虚拟面试官并开始面试；可从联系人入口创建或编辑角色，在角色菜单查看历史。每场面试固定保存当时的角色资料；“清空当前对话并重新开始”保留原会话历史。回答支持 Markdown 和代码。提交回答会发起真实模型调用。
+2. 如需语音，可在输入栏录音。确认录音后才转写，结果追加到已有草稿；检查或编辑后主动发送，才提交回答。录音需要安全上下文与麦克风权限。后端 WAV 转写接口仍保留，支持 16 位 PCM、单/双声道、16/22.05/24/44.1/48 kHz、0.5–120 秒及 24 MiB 内的音频。
 3. 完成或主动结束后生成报告；在报告查看维度、回答证据、改进建议和知识引用。失败的回答须以原请求 ID 和完全相同的内容重试；前端保留重试快照。
-4. 在成长中心查看已生成的报告趋势，在知识库按岗位检索来源。不同评分标准版本不宜直接比较。
+4. 在成长中心查看已生成的报告趋势，在知识库按岗位检索来源。不同岗位、专项或评分标准版本不宜直接比较。
 
 浏览器按面试保存草稿、转写关联及待重试请求至当前标签的 sessionStorage，关闭标签后可能丢失。发送使用 Enter，Shift+Enter 换行；中文输入法选词时不发送。[API 对接说明](docs/architecture/005-api-reference.md) 包含接口、请求示例和重试规则；启动后可通过 `/docs` 查看可交互的 OpenAPI 文档。[AI 上下文与检索](docs/architecture/009-context-and-search.md) 说明提示词、证据校验和信任边界。
 
 ## 验证与限制
 
+- 012：面试官角色、快照、语音和报告使用模拟模型完成测试；用户提供的六张头像原样保存，[来源与许可未核实](docs/assets/012-avatar-provenance.md)。真实录音及视觉效果仍待用户验收。
 - 011：针对性后端、统计和模拟浏览器交互测试通过；知识索引测试使用临时文件及模拟模型。Interview 在三个窗口尺寸下数值对照上游，尚未完成用户视觉验收。
 - 010：`corepack pnpm build` 通过；使用模拟 API 和音频的无截图浏览器测试验证新建面试、录音取消及确认、草稿保留、输入法、换行、失败重试、会话切换和刷新恢复。真人录音、实际后端联调和视觉效果由用户验收。
 - 009：离线针对性测试覆盖上下文保存、知识引用遮蔽、联网失败回退和六类回答的传递；用通用关键词各一次确认 Stack Exchange 和 Mozilla 搜索接口可访问；未调用真实模型，无法断言实际追问与评分质量。上下文超过 100,000 UTF-8 字节会明确失败并保留记录；当前超长会话无法无损分段生成报告。
@@ -166,8 +167,8 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 历史问答保留当时的路径：`001-backend-text-mvp.md`、`002-backend-text-mvp.md` 对应现 [002 原始开发记录](sessions/002-z-02-backend-text-mvp.md)；`002-development.md`、`003-development.md` 对应上述阶段记录，`003-real-api-evidence.json` 对应 [003 调用证据](sessions/003-z-02-real-api-evidence.json)。历史提到的 `sessions/README.md` 已移除，可通过 Git 历史查看。
 
-[008 交付与验证记录](docs/008-delivery.md) 汇总需求入口和启动设计；[011 开发记录](sessions/011-response.md) 包含原版页面适配、知识工作台与验证情况；`docs/architecture/` 保存 API、设计建议和模型交互审查；`evidence/verification/` 保留历史截图及验证材料。`knowledge/` 中 `obsidian_summary` 是整理摘要，`source` 为相对原笔记根目录的路径；运行时不读取或修改笔记原件。
+[008 交付与验证记录](docs/008-delivery.md) 汇总需求入口和启动设计；[011 开发记录](sessions/011-response.md) 包含原版页面适配、知识工作台与验证情况；[012 开发记录](sessions/012-response.md) 记录角色快照和数据保留；`docs/architecture/` 保存 API、设计建议和模型交互审查；`evidence/verification/` 保留历史截图及验证材料。`knowledge/` 中 `obsidian_summary` 是整理摘要，`source` 为相对原笔记根目录的路径；运行时不读取或修改笔记原件。
 
 ## 开源组件与来源
 
-前端基于 [Shadcn Admin](https://github.com/satnaing/shadcn-admin)，上游 commit、许可证及修改范围见 [frontend/UPSTREAM.md](frontend/UPSTREAM.md) 和 [MIT 许可证](frontend/LICENSE)。使用 React、Vite、TanStack Router、Tailwind CSS、Radix UI 和 Recharts 等组件，具体版本见 `frontend/package.json` 和锁文件。后端依赖版本见 `backend/pyproject.toml`、`backend/uv.lock`；语音模型与推理许可见上文。各依赖和模型分别遵循其自身许可证。
+前端基于 [Shadcn Admin](https://github.com/satnaing/shadcn-admin)，上游 commit、许可证及修改范围见 [frontend/UPSTREAM.md](frontend/UPSTREAM.md) 和 [MIT 许可证](frontend/LICENSE)。使用 React、Vite、TanStack Router、Tailwind CSS、Radix UI 和 Recharts 等组件，具体版本见 `frontend/package.json` 和锁文件。后端依赖版本见 `backend/pyproject.toml`、`backend/uv.lock`；语音模型与推理许可见上文。各依赖和模型分别遵循其自身许可证。六张用户提供的面试官头像的作者和许可证尚未确认，详情见 [头像素材记录](docs/assets/012-avatar-provenance.md)。

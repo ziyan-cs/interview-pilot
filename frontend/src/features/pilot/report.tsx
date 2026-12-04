@@ -97,6 +97,7 @@ export function Report() {
               </CardHeader>
               <CardContent>
                 <p>
+                  {session?.interviewer_snapshot?.name || '面试官未记录'} ·{' '}
                   {roles.find((r) => r.id === session?.role_id)?.name ||
                     '岗位未知'}{' '}
                   · {session?.finished_at?.slice(0, 10) || '日期不可用'} · 完成{' '}

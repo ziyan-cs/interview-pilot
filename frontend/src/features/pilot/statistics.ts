@@ -13,12 +13,16 @@ export async function allHistory(role?: string): Promise<History[]> {
 }
 export function comparable(points: GrowthPoint[]): GrowthPoint[] {
   const ordered = points
-    .filter((p) => p.complete && p.finished_at)
+    .filter((p) => p.complete && p.finished_at && p.comparison_key)
     .slice()
     .sort((a, b) => (a.finished_at || '').localeCompare(b.finished_at || ''))
   const latest = ordered[ordered.length - 1]
   return latest
-    ? ordered.filter((p) => p.rubric_version === latest.rubric_version)
+    ? ordered.filter(
+        (p) =>
+          p.rubric_version === latest.rubric_version &&
+          p.comparison_key === latest.comparison_key
+      )
     : []
 }
 export function calendar(

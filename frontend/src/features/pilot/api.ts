@@ -21,9 +21,24 @@ export type Message = {
   transcription_id: string | null
   created_at?: string
 }
+export type Interviewer = {
+  id: string
+  builtin: boolean
+  name: string
+  identity: string
+  role_id: 'cpp' | 'web'
+  avatar: string
+  company: string
+  background: string
+  specialties: string
+  style: string
+  difficulty: string
+}
 export type Session = {
   id: string
   role_id: string
+  interviewer_id?: string | null
+  interviewer_snapshot?: Omit<Interviewer, 'builtin'> | null
   status: string
   completed_questions: number
   finished_at?: string | null

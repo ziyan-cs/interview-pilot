@@ -41,7 +41,7 @@ def test_evidence_and_growth(client,monkeypatch):
 
 def test_seed_update_and_removed_question_history(client,monkeypatch,tmp_path):
     (tmp_path/'data').mkdir()
-    for name in ('questions.json','roles.json'): shutil.copy(main.ROOT/'data'/name,tmp_path/'data'/name)
+    for name in ('questions.json','roles.json','interviewers.json'): shutil.copy(main.ROOT/'data'/name,tmp_path/'data'/name)
     s=create(client,'cpp'); current=s['current_question_id']
     path=tmp_path/'data/questions.json'; rows=json.loads(path.read_text())
     rows=[row for row in rows if row['id']!=current]

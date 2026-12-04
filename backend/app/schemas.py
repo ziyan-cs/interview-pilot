@@ -3,6 +3,23 @@ from pydantic import BaseModel, Field, ConfigDict
 class CreateInterview(BaseModel):
     model_config = ConfigDict(json_schema_extra={'examples':[{'role_id':'cpp'}]})
     role_id: str = Field(min_length=1, max_length=100)
+    interviewer_id: str | None = Field(default=None, max_length=100)
+
+class InterviewerData(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    identity: str = Field(min_length=1, max_length=120)
+    role_id: Literal['cpp','web']
+    avatar: str = Field(default='', max_length=300)
+    company: str = Field(default='', max_length=150)
+    background: str = Field(default='', max_length=3000)
+    specialties: str = Field(default='', max_length=1000)
+    style: str = Field(default='', max_length=500)
+    difficulty: str = Field(default='', max_length=100)
+
+class InterviewerOut(InterviewerData):
+    id: str
+    builtin: bool
+
 class AnswerIn(BaseModel):
     model_config = ConfigDict(json_schema_extra={'examples':[{'request_id':'answer-001','question_id':'cpp-01','text':'RAII 将资源所有权绑定到对象生命周期。'}, {'request_id':'voice-001','question_id':'cpp-01','text':'这是确认后的转写文字。','transcription_id':'转写接口返回的 ID'}]})
     request_id: str = Field(min_length=1, max_length=100)
@@ -49,6 +66,8 @@ class InterviewOut(BaseModel):
     status: str
     completed_questions: int
     finished_at: str | None = None
+    interviewer_id: str | None = None
+    interviewer_snapshot: dict | None = None
     followups: int
     current_question_id: str | None
     messages: list[MessageOut]
@@ -67,6 +86,8 @@ class HistoryOut(BaseModel):
     complete: bool = False
     topic: str | None = None
     overall_score: float | None = None
+    interviewer_id: str | None = None
+    interviewer_name: str | None = None
 
 class TranscriptionOut(BaseModel):
     model_config = ConfigDict(json_schema_extra={'examples':[{'id':'转写 ID','question_id':'cpp-01','text':'识别出的文字，请先确认。','metrics':{'duration_seconds':5.0,'emotion':{'status':'unavailable','model':'SenseVoiceSmall INT8','raw_label':'<|NEUTRAL|>'},'clarity':{'status':'unavailable'},'confidence':{'status':'unavailable'}},'requires_confirmation':True}]})
@@ -92,6 +113,7 @@ class GrowthPoint(BaseModel):
     rubric_version: str
     overall_score: float
     complete: bool = False
+    comparison_key: str | None = None
     dimensions: dict[str, int]
 
 class GrowthOut(BaseModel):

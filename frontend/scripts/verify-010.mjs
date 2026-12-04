@@ -3,6 +3,7 @@ import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 const port = 18931
 const server = spawn('./node_modules/.bin/vite', ['--host','127.0.0.1','--port',String(port),'--strictPort'], { stdio:'ignore', cwd:process.cwd() })
@@ -35,15 +36,17 @@ try {
     window.MediaRecorder=Recorder; window.AudioContext=AudioCtx; window.OfflineAudioContext=OfflineCtx
   })
   const message = (text, speaker='assistant') => ({id:`${speaker}-${text}`,question_id:'q1',speaker,text,knowledge:[],request_id:null,transcription_id:null})
-  let a = {id:'a',role_id:'cpp',status:'active',completed_questions:0,followups:0,current_question_id:'q1',messages:[message('请解释 RAII')]}
-  const b = {id:'b',role_id:'web',status:'active',completed_questions:0,followups:0,current_question_id:'w1',messages:[message('请解释事件循环')]}
-  const history = [ {id:'b',role_id:'web',status:'active',created_at:'2026-12-04',report_status:null}, {id:'a',role_id:'cpp',status:'active',created_at:'2026-12-03',report_status:null} ]
+  const profiles=JSON.parse(readFileSync('../backend/data/interviewers.json','utf8')).map(p => ({...p,builtin:true}))
+  let a = {id:'a',interviewer_id:'alex',interviewer_snapshot:profiles[0],role_id:'cpp',status:'active',completed_questions:0,followups:0,current_question_id:'q1',messages:[message('请解释 RAII')]}
+  const b = {id:'b',interviewer_id:'claire',interviewer_snapshot:profiles[1],role_id:'web',status:'active',completed_questions:0,followups:0,current_question_id:'w1',messages:[message('请解释事件循环')]}
+  const history = [ {id:'b',interviewer_id:'claire',topic:'请解释事件循环',role_id:'web',status:'active',created_at:'2026-12-04',report_status:null}, {id:'a',interviewer_id:'alex',topic:'请解释 RAII',role_id:'cpp',status:'active',created_at:'2026-12-03',report_status:null} ]
   const answers=[]; let transcriptions=0
   await page.route('**/api/v1/**', async (route) => {
     const u = new URL(route.request().url()); const method=route.request().method()
     const respond=(data,status=200) => route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
     if (u.pathname.endsWith('/health')) return respond({status:'ok'})
-    if (u.pathname === '/api/v1/interviews' && method === 'GET') return respond(history)
+    if (u.pathname === '/api/v1/interviewers') return respond(profiles)
+    if (u.pathname === '/api/v1/interviews' && method === 'GET') return respond(history.filter(h => !u.searchParams.get('interviewer_id') || h.interviewer_id === u.searchParams.get('interviewer_id')))
     if (u.pathname === '/api/v1/interviews' && method === 'POST') return respond(a,201)
     if (u.pathname === '/api/v1/interviews/a' && method === 'GET') return respond(a)
     if (u.pathname === '/api/v1/interviews/b' && method === 'GET') return respond(b)
@@ -57,8 +60,9 @@ try {
     return respond({error:{message:'unexpected'}},404)
   })
   await page.goto(`http://127.0.0.1:${port}/interview?role=cpp`)
-  await page.getByRole('button',{name:'新建面试'}).first().click()
+  await page.getByRole('button',{name:/陈远.*C\+\+ 后端/}).waitFor()
   await page.getByRole('button',{name:'开始面试'}).click()
+  await page.getByRole('dialog').getByRole('button',{name:'开始面试'}).click()
   const input=page.getByRole('textbox',{name:'面试回答'})
   await input.fill('原有草稿')
   await page.getByRole('button',{name:'开始录音'}).click()
@@ -73,14 +77,15 @@ try {
   await input.press('Shift+Enter'); assert.equal(answers.length,0)
   await input.press('Enter'); await page.getByText('模拟失败').waitFor()
   assert.equal(answers.length,1); assert.equal(answers[0].transcription_id,'voice-1'); assert(answers[0].text.includes('原有草稿\n语音内容'))
-  await page.getByRole('button',{name:/Web 前端.*进行中/}).click(); await page.getByText('请解释事件循环').waitFor()
-  await page.getByRole('button',{name:/C\+\+ 后端.*进行中/}).click(); await page.getByRole('button',{name:'重试发送'}).click()
+  await page.getByRole('button',{name:/林清.*Web 前端/}).click()
+  await page.getByRole('button',{name:/陈远.*C\+\+ 后端/}).click()
+  await page.getByRole('button',{name:'面试选项'}).click(); await page.getByRole('menuitem',{name:'历史面试'}).click(); await page.getByRole('dialog').getByRole('button',{name:/请解释 RAII/}).click(); await page.getByRole('button',{name:'重试发送'}).click()
   await page.getByText('请继续说明').waitFor(); assert.deepEqual(answers[0],answers[1])
   await page.goto(`http://127.0.0.1:${port}/interview?role=web&new=true`)
   await page.getByRole('dialog').waitFor()
-  assert.equal(await page.getByLabel('选择岗位').inputValue(),'web')
+  await page.getByRole('dialog').getByText(/林清/).waitFor()
   assert.equal(await page.getByRole('textbox',{name:'面试回答'}).count(),0)
-  await page.getByRole('button',{name:'开始面试'}).click()
+  await page.getByRole('dialog').getByRole('button',{name:'开始面试'}).click()
   await page.getByRole('textbox',{name:'面试回答'}).waitFor()
   await page.reload()
   await page.getByRole('textbox',{name:'面试回答'}).waitFor()

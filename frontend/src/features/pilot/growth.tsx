@@ -61,7 +61,7 @@ export function Growth() {
           <div>
             <h1 className='text-2xl font-semibold'>Growth</h1>
             <p className='text-sm text-muted-foreground'>
-              同岗位、同评分版本的完整面试；单次评估仅作为基线。
+              同岗位、同专项及评分版本的完整面试；单次评估仅作为基线。
             </p>
           </div>
           <div className='flex gap-2'>
