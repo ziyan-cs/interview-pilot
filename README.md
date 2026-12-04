@@ -135,14 +135,15 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 ## 使用流程与 API
 
 1. 打开前端，选择岗位并开始面试；回答支持 Markdown 和代码。提交回答会发起真实模型调用。
-2. 如需语音，可录音或上传 16 位 PCM WAV（单声道或双声道，16、22.05、24、44.1、48 kHz，0.5–120 秒且不超过 24 MiB），检查、编辑并确认转写，再发送回答。浏览器录音需要安全上下文与麦克风权限。
+2. 如需语音，可在输入框录音或上传 16 位 PCM WAV（单声道或双声道，16、22.05、24、44.1、48 kHz，0.5–120 秒且不超过 24 MiB）。录音确认后才转写，结果追加到已有草稿；检查或编辑后主动发送，才提交回答。录音需要安全上下文与麦克风权限。
 3. 完成或主动结束后生成报告；在报告查看维度、回答证据、改进建议和知识引用。失败的回答须以原请求 ID 和完全相同的内容重试；前端保留重试快照。
 4. 在成长中心查看已生成的报告趋势，在知识库按岗位检索来源。不同评分标准版本不宜直接比较。
 
-浏览器草稿及待重试请求存于当前标签的 sessionStorage，关闭标签后可能丢失。[API 对接说明](docs/architecture/005-api-reference.md) 包含接口、请求示例和重试规则；启动后可通过 `/docs` 查看可交互的 OpenAPI 文档。[AI 上下文与检索](docs/architecture/009-context-and-search.md) 说明提示词、证据校验和信任边界。
+浏览器按面试保存草稿、转写关联及待重试请求至当前标签的 sessionStorage，关闭标签后可能丢失。发送使用 Enter，Shift+Enter 换行；中文输入法选词时不发送。[API 对接说明](docs/architecture/005-api-reference.md) 包含接口、请求示例和重试规则；启动后可通过 `/docs` 查看可交互的 OpenAPI 文档。[AI 上下文与检索](docs/architecture/009-context-and-search.md) 说明提示词、证据校验和信任边界。
 
 ## 验证与限制
 
+- 010：`corepack pnpm build` 通过；使用模拟 API 和音频的无截图浏览器测试验证新建面试、录音取消及确认、草稿保留、输入法、换行、失败重试、会话切换和刷新恢复。真人录音、实际后端联调和视觉效果由用户验收。
 - 009：离线针对性测试覆盖上下文保存、知识引用遮蔽、联网失败回退和六类回答的传递；用通用关键词各一次确认 Stack Exchange 和 Mozilla 搜索接口可访问；未调用真实模型，无法断言实际追问与评分质量。上下文超过 100,000 UTF-8 字节会明确失败并保留记录；当前超长会话无法无损分段生成报告。
 - 008：在 NixOS 上使用独立端口及临时数据库验证 uv 和标准 Python 一键启动、前后端 HTTP 就绪、开发代理、端口占用和 Ctrl+C 清理；不调用付费模型。Windows 脚本、自动打开实际浏览器及完整产品交互未实测。
 - 007：`corepack pnpm build`（TypeScript + Vite）通过；前端与真实后端的完整交互、浏览器录音及当前视觉效果尚待人工验收。
@@ -152,7 +153,7 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 ## 协作记录与资料
 
-[010 核心交互重构方案](sessions/010-response.md) 已提交用户确认；方案尚未实施，当前产品状态仍以 009 为准。
+[010 核心交互方案与实施记录](sessions/010-response.md) 包含确认前方案、实施内容及实际验证。
 
 `sessions/` 按文件名排序阅读：`000-context.md` 是共同背景；`NNN-prompt.md` 是用户实际提供的要求，`NNN-response.md` 是对应回复，`NNN-z-序号-描述` 是补充材料；并非每轮都有 prompt。文字面试与知识库的衔接见 [002 开发记录](sessions/002-z-01-development.md) 和 [003 开发记录](sessions/003-z-01-development.md)。
 
