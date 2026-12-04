@@ -1,4 +1,14 @@
 import { Link } from '@tanstack/react-router'
+import {
+  BookOpen,
+  BookText,
+  ChartNoAxesCombined,
+  LayoutDashboard,
+  ListChecks,
+  MessagesSquare,
+  ScrollText,
+  Users,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Header } from '@/components/layout/header'
 import { ThemeSwitch } from '@/components/theme-switch'
@@ -34,6 +44,22 @@ export function PageHeading({
   )
 }
 
+const titleIcons: Record<string, React.ElementType> = {
+  Dashboard: LayoutDashboard,
+  Interview: MessagesSquare,
+  Interviewers: Users,
+  'Question Bank': ListChecks,
+  Knowledge: BookOpen,
+  Reports: ScrollText,
+  Growth: ChartNoAxesCombined,
+  'User Guide': BookText,
+}
 export function PageTitle({ children }: { children: React.ReactNode }) {
-  return <h1 className='text-2xl font-bold tracking-tight'>{children}</h1>
+  const Icon = typeof children === 'string' ? titleIcons[children] : undefined
+  return (
+    <h1 className='flex items-center gap-2 text-2xl font-bold tracking-tight'>
+      {children}
+      {Icon && <Icon size={20} aria-hidden='true' />}
+    </h1>
+  )
 }

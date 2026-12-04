@@ -1,6 +1,13 @@
 // 源自 Shadcn Admin 固定版本的 Settings 页面布局。
 import { Outlet } from '@tanstack/react-router'
-import { Cpu, Database, FolderOpen, Mic, SlidersHorizontal } from 'lucide-react'
+import {
+  Cpu,
+  Database,
+  FolderOpen,
+  Mic,
+  Settings as SettingsIcon,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import { Main } from '@/components/layout/main'
 import { PilotHeader } from '@/features/pilot/shared'
@@ -27,8 +34,8 @@ export function Settings() {
       <PilotHeader section='' />
       <Main fixed>
         <div className='space-y-0.5'>
-          <h1 className='text-2xl font-bold tracking-tight md:text-3xl'>
-            Settings
+          <h1 className='flex items-center gap-2 text-2xl font-bold tracking-tight md:text-3xl'>
+            Settings <SettingsIcon size={20} aria-hidden='true' />
           </h1>
         </div>
         <Separator className='my-4 lg:my-6' />

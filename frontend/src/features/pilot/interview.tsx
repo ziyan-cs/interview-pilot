@@ -3,7 +3,6 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Edit,
-  MessagesSquare,
   History as HistoryIcon,
   Plus,
   MoreVertical,
@@ -54,6 +53,7 @@ import {
 import { toWav } from './audio'
 import { type History } from './dashboard'
 import { type RoleId } from './demo-data'
+import { interviewerDesign } from './interviewer-design'
 import { InterviewerDialog } from './interviewer-dialog'
 import { PageTitle, PilotHeader } from './shared'
 
@@ -83,6 +83,7 @@ function ProfileDetails({
   profile: Omit<Interviewer, 'builtin'> | Interviewer | undefined | null
 }) {
   if (!profile) return null
+  const design = interviewerDesign(profile)
   return (
     <div className='space-y-4 text-sm'>
       <div className='flex items-center gap-3'>
@@ -106,6 +107,29 @@ function ProfileDetails({
           </div>
         ))}
       </dl>
+      {design && (
+        <div className='space-y-3 border-t pt-4'>
+          <div>
+            <h3 className='font-medium'>面试环节</h3>
+            <p className='mt-1'>{design.round}</p>
+          </div>
+          <div>
+            <h3 className='font-medium'>考察重点</h3>
+            <ul className='mt-1 list-inside list-disc space-y-1'>
+              {design.focus.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h3 className='font-medium'>追问示例</h3>
+            <p className='mt-1'>{design.followup}</p>
+          </div>
+          <p className='text-muted-foreground'>
+            以上为角色设计方向，实际提问取决于现有面试流程。
+          </p>
+        </div>
+      )}
       <div>
         <h3 className='font-medium'>Professional Background</h3>
         <p className='mt-1 whitespace-pre-wrap'>
@@ -562,7 +586,6 @@ export function Interview() {
               <div className='flex items-start justify-between'>
                 <div className='flex gap-2'>
                   <PageTitle>Interview</PageTitle>
-                  <MessagesSquare size={20} />
                 </div>
                 <Button
                   size='icon'
@@ -1110,6 +1133,18 @@ export function Interview() {
                             </p>
                           </div>
                         )}
+                        {interviewerDesign(selected) && (
+                          <div className='border-t pt-4'>
+                            <h3 className='text-sm font-semibold'>考察重点</h3>
+                            <ul className='mt-2 space-y-2 text-base leading-7 text-foreground/80'>
+                              {interviewerDesign(selected)?.focus.map(
+                                (item) => (
+                                  <li key={item}>{item}</li>
+                                )
+                              )}
+                            </ul>
+                          </div>
+                        )}
                         {selected.style && (
                           <div className='border-t pt-4'>
                             <h3 className='text-sm font-semibold'>面试方式</h3>
@@ -1143,7 +1178,7 @@ export function Interview() {
           )}
         </section>
         <Dialog open={profileExpanded} onOpenChange={setProfileExpanded}>
-          <DialogContent className='max-h-[85vh] overflow-y-auto'>
+          <DialogContent className='max-h-[85vh] overflow-y-auto sm:max-w-3xl'>
             <DialogHeader>
               <DialogTitle>Profile</DialogTitle>
             </DialogHeader>

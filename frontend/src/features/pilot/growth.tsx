@@ -19,7 +19,6 @@ import { Main } from '@/components/layout/main'
 import { request } from './api'
 import { type GrowthPoint } from './dashboard'
 import { roles, type RoleId } from './demo-data'
-import { GrowthTable } from './growth-table'
 import { PageTitle, PilotHeader } from './shared'
 import { comparable } from './statistics'
 
@@ -198,14 +197,6 @@ export function Growth() {
             ) : (
               <p>暂无重复出现的明确记录。</p>
             )}
-          </CardContent>
-        </Card>
-        <Card className='mt-4'>
-          <CardHeader>
-            <CardTitle>Reports</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <GrowthTable data={[...scoped].reverse()} role={role} />
           </CardContent>
         </Card>
       </Main>

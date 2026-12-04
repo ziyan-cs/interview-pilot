@@ -31,6 +31,7 @@ try {
  await page.getByRole('button',{name:/Local Workspace/}).click()
  assert.deepEqual(await page.getByRole('menuitem').allTextContents(),['系统设置','服务状态','使用指南','关于项目'])
  await page.getByRole('menuitem',{name:'系统设置'}).click()
+ assert.equal(await page.locator('main h1 svg').count(),1)
  await page.getByLabel('DeepSeek API Key').waitFor()
  assert.equal(await page.getByLabel('DeepSeek API Key').inputValue(),'')
  for (const [name, text] of [['语音服务','模型文件已就绪'],['知识库权限','本地目录'],['面试配置','追问上限'],['数据管理','备份并导出数据库']]) {
@@ -45,16 +46,19 @@ try {
  await page.getByRole('button',{name:/Local Workspace/}).click()
  await page.getByRole('menuitem',{name:'使用指南'}).click()
  await page.getByRole('heading',{name:'User Guide'}).waitFor()
+ assert.equal(await page.locator('main h1 svg').count(),1)
  await page.getByRole('button',{name:/Local Workspace/}).click()
  await page.getByRole('menuitem',{name:'关于项目'}).click()
  await page.getByRole('dialog').getByRole('heading',{name:'关于项目'}).waitFor()
  await page.keyboard.press('Escape')
  await page.goto(`http://127.0.0.1:${port}/interviewers`)
  await page.getByRole('heading',{name:'Interviewers'}).waitFor()
+ await page.goto(`http://127.0.0.1:${port}/growth`)
+ assert.equal(await page.getByRole('heading',{name:'Reports'}).count(),0)
  const positions=[]
  for (const path of ['/','/interview','/interviewers','/questions','/knowledge','/report','/growth']) {
   await page.goto(`http://127.0.0.1:${port}${path}`)
-  const title=page.locator('main h1').first();await title.waitFor();positions.push({path,...await title.boundingBox()})
+  const title=page.locator('main h1').first();await title.waitFor();assert.equal(await title.locator('svg').count(),1);positions.push({path,...await title.boundingBox()})
  }
  for(const position of positions) assert(Math.abs(position.x-positions[0].x)<1 && Math.abs(position.y-positions[0].y)<1, JSON.stringify(positions))
  console.log('Workspace menu, settings pages, guide and page title positions passed')

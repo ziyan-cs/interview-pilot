@@ -42,12 +42,17 @@ try {
  assert.equal(await contacts.count(),6)
  const names=await contacts.allTextContents();assert.deepEqual(names.map(x => x.trim()),['C++ 后端技术专家','Web 前端技术负责人','资深系统架构师','全栈开发工程师','技术招聘 HR','研发部门负责人'])
  for(const [i,id] of ['alex','claire','victor','ethan','grace','marcus'].entries()) assert((await contacts.nth(i).locator('img').getAttribute('src')).endsWith(`/${id}.png`))
+ const rounds=['后端技术一面','前端技术一面','后端技术二面','项目深挖面','行为与沟通面','研发主管面']
  for(const [i,id] of ['alex','claire','victor','ethan','grace','marcus'].entries()) {
   await contacts.nth(i).click()
   assert.equal(await page.locator('img[src^="/images/interview-scenes/"]').getAttribute('src'),`/images/interview-scenes/${id}.png`)
   assert.equal(creates,0)
   const profile = profiles.find(p => p.id === id)
   await page.getByText(profile.specialties,{exact:true}).waitFor()
+  await page.getByRole('button',{name:'查看面试官详情'}).click()
+  await page.getByRole('dialog').getByText(rounds[i],{exact:true}).waitFor()
+  await page.getByRole('dialog').getByText('追问示例',{exact:true}).waitFor()
+  await page.keyboard.press('Escape')
  }
  await page.getByRole('button',{name:/林清.*Web 前端/}).click();assert.equal(creates,0);assert.equal(answers.length,0)
  await page.getByRole('button',{name:/陈远.*C\+\+ 后端/}).click();assert.equal(creates,0)
