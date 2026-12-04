@@ -64,6 +64,14 @@ type Work = {
   transcriptionId?: string
   pending: Pending | null
 }
+const scenes: Record<string, string> = {
+  alex: '/images/interview-scenes/alex.png',
+  claire: '/images/interview-scenes/claire.png',
+  victor: '/images/interview-scenes/victor.png',
+  ethan: '/images/interview-scenes/ethan.png',
+  grace: '/images/interview-scenes/grace.png',
+  marcus: '/images/interview-scenes/marcus.png',
+}
 const lastKey = 'pilot-interview-id'
 const workKey = (id: string) => `pilot-work-v1:${id}`
 const emptyWork = (): Work => ({ draft: '', question: null, pending: null })
@@ -89,9 +97,7 @@ function ProfileDetails({
       </div>
       <dl className='grid grid-cols-2 gap-3'>
         {[
-          ['模拟公司', profile.company],
           ['目标岗位', profile.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'],
-          ['难度', profile.difficulty],
           ['专项方向', profile.specialties],
         ].map(([label, value]) => (
           <div key={label}>
@@ -595,8 +601,10 @@ export function Interview() {
                     className={cn(
                       'group hover:bg-accent hover:text-accent-foreground',
                       'flex w-full rounded-md px-2 py-2 text-start text-sm',
-                      selectedId === item.id && 'sm:bg-muted'
+                      selectedId === item.id &&
+                        'bg-accent text-accent-foreground ring-1 ring-border'
                     )}
+                    aria-pressed={selectedId === item.id}
                     onClick={() => chooseProfile(item)}
                   >
                     <div className='flex gap-2'>
@@ -605,7 +613,7 @@ export function Interview() {
                         <AvatarFallback>{item.name.slice(0, 1)}</AvatarFallback>
                       </Avatar>
                       <div>
-                        <span className='col-start-2 row-span-2 font-medium'>
+                        <span className='col-start-2 row-span-2 font-semibold'>
                           {item.name}
                         </span>
                         <span className='col-start-2 row-span-2 row-start-2 line-clamp-2 text-ellipsis text-muted-foreground group-hover:text-accent-foreground/90'>
@@ -654,7 +662,7 @@ export function Interview() {
                         </AvatarFallback>
                       </Avatar>
                       <div>
-                        <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
+                        <span className='col-start-2 row-span-2 text-base font-semibold tracking-tight lg:text-lg'>
                           {displayProfile?.name || '面试官'}
                         </span>
                         <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
@@ -1012,7 +1020,7 @@ export function Interview() {
                           </AvatarFallback>
                         </Avatar>
                         <div>
-                          <span className='col-start-2 row-span-2 text-sm font-medium lg:text-base'>
+                          <span className='col-start-2 row-span-2 text-base font-semibold tracking-tight lg:text-lg'>
                             {selected.name}
                           </span>
                           <span className='col-start-2 row-span-2 row-start-2 line-clamp-1 block max-w-32 text-xs text-nowrap text-ellipsis text-muted-foreground lg:max-w-none lg:text-sm'>
@@ -1074,20 +1082,58 @@ export function Interview() {
                   </div>
                 </>
               )}
-              <div className='flex flex-1 flex-col justify-center'>
-                <div className='flex flex-col items-center space-y-6'>
-                  <div className='flex size-16 items-center justify-center rounded-full border-2 border-border'>
-                    <MessagesSquare className='size-8' />
-                  </div>
-                  <div className='space-y-2 text-center'>
-                    <h2 className='text-xl font-semibold'>Interview</h2>
-                    <p className='text-sm text-muted-foreground'>
-                      {selected
-                        ? '虚拟面试官 · 尚未开始面试。'
-                        : '请选择面试官。'}
-                    </p>
-                  </div>
-                  <Button disabled={!selected} onClick={() => setNewOpen(true)}>
+              <div className='min-h-0 flex-1 overflow-y-auto'>
+                <div className='flex min-h-full flex-col items-center justify-center gap-5 p-4 sm:p-6'>
+                  {selected && (
+                    <div className='grid w-full max-w-4xl items-center gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(15rem,0.75fr)] lg:gap-8'>
+                      {scenes[selected.id] && (
+                        <img
+                          src={scenes[selected.id]}
+                          alt=''
+                          className='max-h-[60vh] w-full rounded-xl object-contain'
+                        />
+                      )}
+                      <div className='min-w-0 space-y-5'>
+                        <div>
+                          <p className='text-2xl font-semibold tracking-tight'>
+                            {selected.name}
+                          </p>
+                          <p className='mt-1 text-sm text-muted-foreground'>
+                            {selected.identity}
+                          </p>
+                        </div>
+                        {selected.specialties && (
+                          <div className='border-t pt-4'>
+                            <h3 className='text-sm font-semibold'>专项方向</h3>
+                            <p className='mt-2 text-sm leading-6 text-muted-foreground'>
+                              {selected.specialties}
+                            </p>
+                          </div>
+                        )}
+                        {selected.style && (
+                          <div className='border-t pt-4'>
+                            <h3 className='text-sm font-semibold'>面试方式</h3>
+                            <p className='mt-2 text-sm leading-6 text-muted-foreground'>
+                              {selected.style}
+                            </p>
+                          </div>
+                        )}
+                        {selected.background && (
+                          <div className='border-t pt-4'>
+                            <h3 className='text-sm font-semibold'>专业经历</h3>
+                            <p className='mt-2 text-sm leading-6 text-muted-foreground'>
+                              {selected.background}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <Button
+                    className='shrink-0'
+                    disabled={!selected}
+                    onClick={() => setNewOpen(true)}
+                  >
                     开始面试
                   </Button>
                   {error && <p role='alert'>{error}</p>}

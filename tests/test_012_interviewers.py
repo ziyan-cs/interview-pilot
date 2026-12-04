@@ -50,5 +50,5 @@ def test_avatar_files_match_user_supplied_originals():
     import hashlib
     from pathlib import Path
     root=Path(__file__).resolve().parent.parent/'frontend/public/avatars/interviewers'
-    hashes={'alex':'5f7282c3b23570db764aaf2b203148072b730e20c26e2387b4af2866178572d5','claire':'782012a5e6d01f3790a911487d33f9987e41e405a3d6e0a44c75133b5f9c550c','victor':'dfa514c8a3dec351b3f4867649b65a2e899ce7553e262b85f402851af1bd29d8','ethan':'399cf3b46e65dd8ab8b24597656ef0ed2e96170f2c35822f1e2735194e4b9049','grace':'38b1f0359707a410692c740bfcee02a2ee4c68d1b05e058bfa1fe2ce68a5637a','marcus':'1630d45fc13bcd185ac856c3a123cb48196714ccda3918c3662bec5f4a67101e'}
+    hashes={'alex':'925d200025fe62a6cbc193b9f7c7176e7a76107541e4790840f75d425b3c43f8','claire':'da33b867ca25d6515b79af0ec385e1b50c483fdf5a3a52b9008719a2e910bb09','victor':'7bbb5e2c6cfd1bae262123896335660089b0f453f88168ab45e8c3fddac4aaa3','ethan':'9de42d2e64ab5f665fb2b70d8041ca45e152953bd1c69e32032abfae1a5010f6','grace':'f3972230cd8f822fbded770fb34ce88211e74ecac7b21864032869e46edddcac','marcus':'ab24fc60c36cb925acf1fbf10fac616cb237e5201bb7d2d12b558d5382355bbc'}
     for name,digest in hashes.items(): assert hashlib.sha256((root/(name+'.png')).read_bytes()).hexdigest()==digest

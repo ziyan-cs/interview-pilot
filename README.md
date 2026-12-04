@@ -146,7 +146,7 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 ## 使用流程与 API
 
-1. 打开 Interview，选择虚拟面试官并开始面试；联系人默认依次为陈远、林清、周衡、许程、苏宁、沈毅，公司及经历均为虚构设定。点击对话顶部的面试官信息可在弹窗查看完整资料；联系人入口支持创建、编辑和删除角色，删除前会确认，历史面试及其角色快照保留，被删除的预置角色不会在重启时自动恢复。每场面试固定保存当时的角色资料；“清空当前对话并重新开始”保留原会话历史。回答支持 Markdown 和代码。提交回答会发起真实模型调用。
+1. 打开 Interview，选择虚拟面试官并开始面试；联系人默认依次为陈远、林清、周衡、许程、苏宁、沈毅，公司及经历均为虚构设定。点击对话顶部的面试官信息可在弹窗查看专业资料，未开始面试时场景旁展示该角色的专项、面试方式和职业经历；联系人入口支持创建、编辑和删除角色，删除前会确认，历史面试及其角色快照保留，被删除的预置角色不会在重启时自动恢复。每场面试固定保存当时的角色资料；“清空当前对话并重新开始”保留原会话历史。回答支持 Markdown 和代码。提交回答会发起真实模型调用。
 2. 如需语音，可在输入栏录音。确认录音后才转写，结果追加到已有草稿；检查或编辑后主动发送，才提交回答。录音需要安全上下文与麦克风权限。后端 WAV 转写接口仍保留，支持 16 位 PCM、单/双声道、16/22.05/24/44.1/48 kHz、0.5–120 秒及 24 MiB 内的音频。
 3. 完成或主动结束后生成报告；在报告查看维度、回答证据、改进建议和知识引用。失败的回答须以原请求 ID 和完全相同的内容重试；前端保留重试快照。
 4. 在成长中心查看已生成的报告趋势，在知识库按岗位检索来源。不同岗位、专项或评分标准版本不宜直接比较。
@@ -155,7 +155,7 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 ## 验证与限制
 
-- 012：面试官角色、快照、语音和报告使用模拟模型完成测试；用户提供的六张头像原样保存，[来源与许可未核实](docs/assets/012-avatar-provenance.md)。真实录音及视觉效果仍待用户验收。
+- 012：面试官角色、快照、语音和报告使用模拟模型完成测试；原头像素材历史记录见 [012 素材记录](docs/assets/012-avatar-provenance.md)；现使用用户随后提供的头像及场景图，见 [素材对应记录](docs/assets/018-material-provenance.md)。真实录音及视觉效果仍待用户验收。
 - 面试官资料：六位角色及上下文注入、重复初始化和删除保留历史已验证；11 次真实模型抽查显示周衡、许程的追问仍偏技术基础，角色差异尚不稳定，见[验证记录](evidence/verification/013-role-live.md)。本轮未新增付费调用，后续提示词调整的实际效果未验证。视觉和完整真实面试待人工验收。
 - 014 整合：Reports 列表提供搜索、筛选、分页和报告重试；Growth 在可比报告间展示维度变化与重复出现的原文薄弱点；Knowledge 可浏览内置 JSON 和检索来源。内置岗位资料会进入面试及报告请求；自定义 Markdown 暂不作为面试官关联来源，也不会自动注入模型请求，仍只支持安全浏览、检索和逐段确认整理。
 - 011：针对性后端、统计和模拟浏览器交互测试通过；知识索引测试使用临时文件及模拟模型。Interview 在三个窗口尺寸下数值对照上游，尚未完成用户视觉验收。
@@ -179,4 +179,4 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 ## 开源组件与来源
 
-前端基于 [Shadcn Admin](https://github.com/satnaing/shadcn-admin)，上游 commit、许可证及修改范围见 [frontend/UPSTREAM.md](frontend/UPSTREAM.md) 和 [MIT 许可证](frontend/LICENSE)。使用 React、Vite、TanStack Router、Tailwind CSS、Radix UI 和 Recharts 等组件，具体版本见 `frontend/package.json` 和锁文件。后端依赖版本见 `backend/pyproject.toml`、`backend/uv.lock`；语音模型与推理许可见上文。各依赖和模型分别遵循其自身许可证。六张用户提供的面试官头像的作者和许可证尚未确认，详情见 [头像素材记录](docs/assets/012-avatar-provenance.md)。
+前端基于 [Shadcn Admin](https://github.com/satnaing/shadcn-admin)，上游 commit、许可证及修改范围见 [frontend/UPSTREAM.md](frontend/UPSTREAM.md) 和 [MIT 许可证](frontend/LICENSE)。使用 React、Vite、TanStack Router、Tailwind CSS、Radix UI 和 Recharts 等组件，具体版本见 `frontend/package.json` 和锁文件。后端依赖版本见 `backend/pyproject.toml`、`backend/uv.lock`；语音模型与推理许可见上文。各依赖和模型分别遵循其自身许可证。当前用户提供的头像与场景图作者、来源和许可证尚未确认，详情见 [素材对应记录](docs/assets/018-material-provenance.md)。

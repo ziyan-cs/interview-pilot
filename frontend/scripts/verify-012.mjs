@@ -42,10 +42,19 @@ try {
  assert.equal(await contacts.count(),6)
  const names=await contacts.allTextContents();assert.deepEqual(names.map(x => x.trim()),['陈远C++ 后端技术专家','林清Web 前端技术负责人','周衡资深系统架构师','许程全栈开发工程师','苏宁技术招聘 HR','沈毅研发部门负责人'])
  for(const [i,id] of ['alex','claire','victor','ethan','grace','marcus'].entries()) assert((await contacts.nth(i).locator('img').getAttribute('src')).endsWith(`/${id}.png`))
+ for(const [i,id] of ['alex','claire','victor','ethan','grace','marcus'].entries()) {
+  await contacts.nth(i).click()
+  assert.equal(await page.locator('img[src^="/images/interview-scenes/"]').getAttribute('src'),`/images/interview-scenes/${id}.png`)
+  assert.equal(creates,0)
+  const profile = profiles.find(p => p.id === id)
+  await page.getByText(profile.specialties,{exact:true}).waitFor()
+ }
  await page.getByRole('button',{name:/林清.*Web 前端/}).click();assert.equal(creates,0);assert.equal(answers.length,0)
  await page.getByRole('button',{name:/陈远.*C\+\+ 后端/}).click();assert.equal(creates,0)
  await page.getByRole('button',{name:'查看面试官详情'}).click()
- await page.getByRole('dialog').getByText('云川科技',{exact:true}).waitFor()
+ await page.getByRole('dialog').getByText('现代 C++、Linux、网络编程、并发编程',{exact:true}).waitFor()
+ assert.equal(await page.getByRole('dialog').getByText('模拟公司',{exact:true}).count(),0)
+ assert.equal(await page.getByRole('dialog').getByText('难度',{exact:true}).count(),0)
  await page.getByRole('dialog').getByText('Professional Background').waitFor()
  await page.keyboard.press('Escape')
  await page.getByRole('button',{name:'开始面试',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'开始面试'}).click()
@@ -70,5 +79,5 @@ try {
  await page.getByRole('button',{name:/已编辑.*技术面试官/}).click();await page.getByRole('button',{name:'面试选项'}).click();await page.getByRole('menuitem',{name:'删除面试官'}).click();assert.equal(deletes,0)
  allowDelete=true;await page.getByRole('button',{name:'面试选项'}).click();await page.getByRole('menuitem',{name:'删除面试官'}).click();await page.getByRole('button',{name:/已编辑.*技术面试官/}).waitFor({state:'hidden'});assert.equal(deletes,1)
  assert.equal(await page.getByText('上传 WAV').count(),0)
- console.log('Profiles, dialog details, avatars, editing, history, voice, IME and retry passed')
+ console.log('Profiles, scenes, avatars, editing, history, voice, IME and retry passed')
 } finally {if(browser)await browser.close();server.kill('SIGTERM')}
