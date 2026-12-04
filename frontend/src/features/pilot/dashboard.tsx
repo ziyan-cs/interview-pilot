@@ -4,13 +4,7 @@ import { ClipboardList, Award } from 'lucide-react'
 import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Select,
   SelectContent,
@@ -22,7 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Main } from '@/components/layout/main'
 import { request } from './api'
 import { roles, type RoleId } from './demo-data'
-import { PilotHeader } from './shared'
+import { PageTitle, PilotHeader } from './shared'
 import { allHistory, calendar, comparable } from './statistics'
 
 export type GrowthPoint = {
@@ -122,8 +116,8 @@ export function Dashboard() {
     <>
       <PilotHeader section='Dashboard' />
       <Main>
-        <div className='mb-2 flex items-center justify-between space-y-2'>
-          <h1 className='text-2xl font-bold tracking-tight'>Dashboard</h1>
+        <div className='mb-2 flex items-start justify-between gap-4'>
+          <PageTitle>Dashboard</PageTitle>
           <div className='flex items-center space-x-2'>
             <Select
               value={role}
@@ -170,7 +164,10 @@ export function Dashboard() {
             <div className='grid gap-4 sm:grid-cols-2 lg:grid-cols-4'>
               <Card>
                 <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                  <CardTitle className='text-sm font-medium'>
+                  <CardTitle
+                    className='text-sm font-medium'
+                    title={stats[0][2]}
+                  >
                     {stats[0][0]}
                   </CardTitle>
                   <ClipboardList className='h-4 w-4 text-muted-foreground' />
@@ -179,12 +176,14 @@ export function Dashboard() {
                   <div className='text-2xl font-bold'>
                     {loading || error ? '—' : stats[0][1]}
                   </div>
-                  <p className='text-xs text-muted-foreground'>{stats[0][2]}</p>
                 </CardContent>
               </Card>
               <Card>
                 <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                  <CardTitle className='text-sm font-medium'>
+                  <CardTitle
+                    className='text-sm font-medium'
+                    title={stats[1][2]}
+                  >
                     {stats[1][0]}
                   </CardTitle>
                   <svg
@@ -206,12 +205,14 @@ export function Dashboard() {
                   <div className='text-2xl font-bold'>
                     {loading || error ? '—' : stats[1][1]}
                   </div>
-                  <p className='text-xs text-muted-foreground'>{stats[1][2]}</p>
                 </CardContent>
               </Card>
               <Card>
                 <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                  <CardTitle className='text-sm font-medium'>
+                  <CardTitle
+                    className='text-sm font-medium'
+                    title={stats[2][2]}
+                  >
                     {stats[2][0]}
                   </CardTitle>
                   <Award className='h-4 w-4 text-muted-foreground' />
@@ -220,12 +221,14 @@ export function Dashboard() {
                   <div className='text-2xl font-bold'>
                     {loading || error ? '—' : stats[2][1]}
                   </div>
-                  <p className='text-xs text-muted-foreground'>{stats[2][2]}</p>
                 </CardContent>
               </Card>
               <Card>
                 <CardHeader className='flex flex-row items-center justify-between space-y-0 pb-2'>
-                  <CardTitle className='text-sm font-medium'>
+                  <CardTitle
+                    className='text-sm font-medium'
+                    title={stats[3][2]}
+                  >
                     {stats[3][0]}
                   </CardTitle>
                   <svg
@@ -245,14 +248,16 @@ export function Dashboard() {
                   <div className='text-2xl font-bold'>
                     {loading || error ? '—' : stats[3][1]}
                   </div>
-                  <p className='text-xs text-muted-foreground'>{stats[3][2]}</p>
                 </CardContent>
               </Card>
             </div>
             <div className='grid grid-cols-1 gap-4 lg:grid-cols-7'>
               <Card className='col-span-1 lg:col-span-4'>
                 <CardHeader>
-                  <CardTitle className='flex justify-between'>
+                  <CardTitle
+                    className='flex justify-between'
+                    title='同岗位、同专项及评分版本的完整面试；每日取最近报告（UTC 日期）'
+                  >
                     Overview{' '}
                     <Select
                       value={String(days)}
@@ -270,10 +275,6 @@ export function Dashboard() {
                       </SelectContent>
                     </Select>
                   </CardTitle>
-                  <CardDescription>
-                    同岗位、同专项、最近标准版本的完整面试；每日最近一份报告（UTC
-                    日期）
-                  </CardDescription>
                 </CardHeader>
                 <CardContent className='ps-2'>
                   {chart.some((p) => p.score !== null) ? (
@@ -320,7 +321,6 @@ export function Dashboard() {
               <Card className='col-span-1 lg:col-span-3'>
                 <CardHeader>
                   <CardTitle>Recent Interviews</CardTitle>
-                  <CardDescription>最近的面试记录</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className='space-y-8'>

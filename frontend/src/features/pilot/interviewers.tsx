@@ -12,7 +12,7 @@ import {
 import { Main } from '@/components/layout/main'
 import { type Interviewer, request } from './api'
 import { InterviewerDialog } from './interviewer-dialog'
-import { PilotHeader } from './shared'
+import { PageTitle, PilotHeader } from './shared'
 
 export function Interviewers() {
   const [profiles, setProfiles] = useState<Interviewer[]>([])
@@ -44,8 +44,8 @@ export function Interviewers() {
     <>
       <PilotHeader section='' />
       <Main>
-        <div className='flex items-center justify-between'>
-          <h1 className='text-2xl font-bold'>面试官管理</h1>
+        <div className='flex items-start justify-between gap-4'>
+          <PageTitle>Interviewers</PageTitle>
           <Button onClick={() => setEdit('new')}>新增面试官</Button>
         </div>
         {error && (

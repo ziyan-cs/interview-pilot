@@ -20,7 +20,7 @@ import { request } from './api'
 import { type GrowthPoint } from './dashboard'
 import { roles, type RoleId } from './demo-data'
 import { GrowthTable } from './growth-table'
-import { PilotHeader } from './shared'
+import { PageTitle, PilotHeader } from './shared'
 import { comparable } from './statistics'
 
 export function Growth() {
@@ -78,12 +78,9 @@ export function Growth() {
     <>
       <PilotHeader section='Growth' />
       <Main>
-        <div className='flex flex-wrap items-center justify-between gap-4'>
+        <div className='flex flex-wrap items-start justify-between gap-4'>
           <div>
-            <h1 className='text-2xl font-semibold'>Growth</h1>
-            <p className='text-sm text-muted-foreground'>
-              同岗位、同专项及评分版本的完整面试；单次评估仅作为基线。
-            </p>
+            <PageTitle>Growth</PageTitle>
           </div>
           <div className='flex gap-2'>
             <Select

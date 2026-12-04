@@ -55,7 +55,7 @@ import { toWav } from './audio'
 import { type History } from './dashboard'
 import { type RoleId } from './demo-data'
 import { InterviewerDialog } from './interviewer-dialog'
-import { PilotHeader } from './shared'
+import { PageTitle, PilotHeader } from './shared'
 
 type Pending = { iid: string; body: Answer }
 type Work = {
@@ -553,9 +553,9 @@ export function Interview() {
         <section className='flex h-full gap-6'>
           <div className='flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80'>
             <div className='sticky top-0 z-10 -mx-4 bg-background px-4 pb-3 shadow-md sm:static sm:z-auto sm:mx-0 sm:p-0 sm:shadow-none'>
-              <div className='flex items-center justify-between py-2'>
+              <div className='flex items-start justify-between'>
                 <div className='flex gap-2'>
-                  <h1 className='text-2xl font-bold'>Interviewers</h1>
+                  <PageTitle>Interview</PageTitle>
                   <MessagesSquare size={20} />
                 </div>
                 <Button
@@ -1080,7 +1080,7 @@ export function Interview() {
                     <MessagesSquare className='size-8' />
                   </div>
                   <div className='space-y-2 text-center'>
-                    <h1 className='text-xl font-semibold'>Interview</h1>
+                    <h2 className='text-xl font-semibold'>Interview</h2>
                     <p className='text-sm text-muted-foreground'>
                       {selected
                         ? '虚拟面试官 · 尚未开始面试。'

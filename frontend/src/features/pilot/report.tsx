@@ -7,7 +7,7 @@ import { type Report as ReportResult, type Session, request } from './api'
 import { type History } from './dashboard'
 import { roles } from './demo-data'
 import { ReportsTable } from './reports-table'
-import { PilotHeader } from './shared'
+import { PageTitle, PilotHeader } from './shared'
 import { allHistory } from './statistics'
 
 const names = {
@@ -98,9 +98,9 @@ export function Report() {
     <>
       <PilotHeader section='Reports' />
       <Main>
-        <h1 className='text-2xl font-semibold'>Reports</h1>
+        <PageTitle>Reports</PageTitle>
         {!iid && (
-          <div className='mt-5'>
+          <div className='mt-4'>
             <ReportsTable
               data={history}
               onGenerate={(row) => void generate(row)}
@@ -113,7 +113,7 @@ export function Report() {
           </p>
         )}
         {result && !data && (
-          <div className='mt-5'>
+          <div className='mt-4'>
             报告状态：{result.status}
             {result.error && <p>{result.error}</p>}
             {result.status === 'failed' && (
@@ -124,7 +124,7 @@ export function Report() {
           </div>
         )}
         {data && (
-          <div className='mt-5 space-y-4'>
+          <div className='mt-4 space-y-4'>
             <Card>
               <CardHeader>
                 <CardTitle>Summary</CardTitle>

@@ -34,6 +34,12 @@ try {
  assert.equal(await page.getByRole('dialog').getByLabel('DeepSeek API Key').inputValue(),'')
  await page.keyboard.press('Escape')
  await page.goto(`http://127.0.0.1:${port}/interviewers`)
- await page.getByRole('heading',{name:'面试官管理'}).waitFor()
- console.log('Question editing, settings privacy and interviewer management routes passed')
+ await page.getByRole('heading',{name:'Interviewers'}).waitFor()
+ const positions=[]
+ for (const path of ['/','/interview','/interviewers','/questions','/knowledge','/report','/growth']) {
+  await page.goto(`http://127.0.0.1:${port}${path}`)
+  const title=page.locator('main h1').first();await title.waitFor();positions.push({path,...await title.boundingBox()})
+ }
+ for(const position of positions) assert(Math.abs(position.x-positions[0].x)<1 && Math.abs(position.y-positions[0].y)<1, JSON.stringify(positions))
+ console.log('Question editing, settings privacy and page title positions passed')
 } finally {if(browser)await browser.close();server.kill('SIGTERM')}

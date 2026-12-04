@@ -24,7 +24,7 @@ import { Main } from '@/components/layout/main'
 import { type Source, json, request } from './api'
 import { roles, type RoleId } from './demo-data'
 import { KnowledgeTable } from './knowledge-table'
-import { PilotHeader } from './shared'
+import { PageTitle, PilotHeader } from './shared'
 
 type FileItem = {
   path: string
@@ -297,12 +297,9 @@ export function Knowledge() {
     <>
       <PilotHeader section='Knowledge' />
       <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
-        <div className='flex flex-wrap items-center justify-between gap-3'>
+        <div className='flex flex-wrap items-start justify-between gap-4'>
           <div>
-            <h1 className='text-2xl font-semibold'>Knowledge</h1>
-            <p className='text-sm text-muted-foreground'>
-              只读浏览 Markdown 与项目岗位知识。
-            </p>
+            <PageTitle>Knowledge</PageTitle>
           </div>
           <Button onClick={() => void build()} disabled={!!busy}>
             Build Index / 建立索引

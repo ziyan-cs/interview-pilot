@@ -25,7 +25,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Main } from '@/components/layout/main'
 import { request } from './api'
-import { PilotHeader } from './shared'
+import { PageTitle, PilotHeader } from './shared'
 
 type Q = {
   id: string
@@ -116,13 +116,10 @@ export function Questions() {
     <>
       <PilotHeader section='' />
       <Main>
-        <div className='flex items-center justify-between'>
-          <h1 className='text-2xl font-bold'>岗位与题库</h1>
+        <div className='flex items-start justify-between gap-4'>
+          <PageTitle>Question Bank</PageTitle>
           <Button onClick={() => setEdit(empty())}>新增题目</Button>
         </div>
-        <p className='mt-2 text-sm text-muted-foreground'>
-          管理内容仅供本机题库维护；新建面试会保存题目快照。
-        </p>
         <div className='my-4 flex flex-wrap gap-2'>
           <Input
             className='max-w-xs'
