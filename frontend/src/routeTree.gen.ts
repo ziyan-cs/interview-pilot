@@ -11,12 +11,19 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
+import { Route as AuthenticatedSettingsRouteRouteImport } from './routes/_authenticated/settings/route'
+import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedReportIndexRouteImport } from './routes/_authenticated/report/index'
 import { Route as AuthenticatedQuestionsIndexRouteImport } from './routes/_authenticated/questions/index'
 import { Route as AuthenticatedKnowledgeIndexRouteImport } from './routes/_authenticated/knowledge/index'
 import { Route as AuthenticatedInterviewersIndexRouteImport } from './routes/_authenticated/interviewers/index'
 import { Route as AuthenticatedInterviewIndexRouteImport } from './routes/_authenticated/interview/index'
+import { Route as AuthenticatedGuideIndexRouteImport } from './routes/_authenticated/guide/index'
 import { Route as AuthenticatedGrowthIndexRouteImport } from './routes/_authenticated/growth/index'
+import { Route as AuthenticatedSettingsVoiceRouteImport } from './routes/_authenticated/settings/voice'
+import { Route as AuthenticatedSettingsKnowledgeRouteImport } from './routes/_authenticated/settings/knowledge'
+import { Route as AuthenticatedSettingsInterviewRouteImport } from './routes/_authenticated/settings/interview'
+import { Route as AuthenticatedSettingsDataRouteImport } from './routes/_authenticated/settings/data'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -27,6 +34,18 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSettingsRouteRoute =
+  AuthenticatedSettingsRouteRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedSettingsIndexRoute =
+  AuthenticatedSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
 const AuthenticatedReportIndexRoute =
   AuthenticatedReportIndexRouteImport.update({
     id: '/report/',
@@ -57,71 +76,140 @@ const AuthenticatedInterviewIndexRoute =
     path: '/interview/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedGuideIndexRoute = AuthenticatedGuideIndexRouteImport.update({
+  id: '/guide/',
+  path: '/guide/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedGrowthIndexRoute =
   AuthenticatedGrowthIndexRouteImport.update({
     id: '/growth/',
     path: '/growth/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedSettingsVoiceRoute =
+  AuthenticatedSettingsVoiceRouteImport.update({
+    id: '/voice',
+    path: '/voice',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSettingsKnowledgeRoute =
+  AuthenticatedSettingsKnowledgeRouteImport.update({
+    id: '/knowledge',
+    path: '/knowledge',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSettingsInterviewRoute =
+  AuthenticatedSettingsInterviewRouteImport.update({
+    id: '/interview',
+    path: '/interview',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
+const AuthenticatedSettingsDataRoute =
+  AuthenticatedSettingsDataRouteImport.update({
+    id: '/data',
+    path: '/data',
+    getParentRoute: () => AuthenticatedSettingsRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
+  '/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
+  '/settings/data': typeof AuthenticatedSettingsDataRoute
+  '/settings/interview': typeof AuthenticatedSettingsInterviewRoute
+  '/settings/knowledge': typeof AuthenticatedSettingsKnowledgeRoute
+  '/settings/voice': typeof AuthenticatedSettingsVoiceRoute
   '/growth/': typeof AuthenticatedGrowthIndexRoute
+  '/guide/': typeof AuthenticatedGuideIndexRoute
   '/interview/': typeof AuthenticatedInterviewIndexRoute
   '/interviewers/': typeof AuthenticatedInterviewersIndexRoute
   '/knowledge/': typeof AuthenticatedKnowledgeIndexRoute
   '/questions/': typeof AuthenticatedQuestionsIndexRoute
   '/report/': typeof AuthenticatedReportIndexRoute
+  '/settings/': typeof AuthenticatedSettingsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
+  '/settings/data': typeof AuthenticatedSettingsDataRoute
+  '/settings/interview': typeof AuthenticatedSettingsInterviewRoute
+  '/settings/knowledge': typeof AuthenticatedSettingsKnowledgeRoute
+  '/settings/voice': typeof AuthenticatedSettingsVoiceRoute
   '/growth': typeof AuthenticatedGrowthIndexRoute
+  '/guide': typeof AuthenticatedGuideIndexRoute
   '/interview': typeof AuthenticatedInterviewIndexRoute
   '/interviewers': typeof AuthenticatedInterviewersIndexRoute
   '/knowledge': typeof AuthenticatedKnowledgeIndexRoute
   '/questions': typeof AuthenticatedQuestionsIndexRoute
   '/report': typeof AuthenticatedReportIndexRoute
+  '/settings': typeof AuthenticatedSettingsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/_authenticated/settings': typeof AuthenticatedSettingsRouteRouteWithChildren
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/settings/data': typeof AuthenticatedSettingsDataRoute
+  '/_authenticated/settings/interview': typeof AuthenticatedSettingsInterviewRoute
+  '/_authenticated/settings/knowledge': typeof AuthenticatedSettingsKnowledgeRoute
+  '/_authenticated/settings/voice': typeof AuthenticatedSettingsVoiceRoute
   '/_authenticated/growth/': typeof AuthenticatedGrowthIndexRoute
+  '/_authenticated/guide/': typeof AuthenticatedGuideIndexRoute
   '/_authenticated/interview/': typeof AuthenticatedInterviewIndexRoute
   '/_authenticated/interviewers/': typeof AuthenticatedInterviewersIndexRoute
   '/_authenticated/knowledge/': typeof AuthenticatedKnowledgeIndexRoute
   '/_authenticated/questions/': typeof AuthenticatedQuestionsIndexRoute
   '/_authenticated/report/': typeof AuthenticatedReportIndexRoute
+  '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/settings'
+    | '/settings/data'
+    | '/settings/interview'
+    | '/settings/knowledge'
+    | '/settings/voice'
     | '/growth/'
+    | '/guide/'
     | '/interview/'
     | '/interviewers/'
     | '/knowledge/'
     | '/questions/'
     | '/report/'
+    | '/settings/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/settings/data'
+    | '/settings/interview'
+    | '/settings/knowledge'
+    | '/settings/voice'
     | '/growth'
+    | '/guide'
     | '/interview'
     | '/interviewers'
     | '/knowledge'
     | '/questions'
     | '/report'
+    | '/settings'
   id:
     | '__root__'
     | '/_authenticated'
+    | '/_authenticated/settings'
     | '/_authenticated/'
+    | '/_authenticated/settings/data'
+    | '/_authenticated/settings/interview'
+    | '/_authenticated/settings/knowledge'
+    | '/_authenticated/settings/voice'
     | '/_authenticated/growth/'
+    | '/_authenticated/guide/'
     | '/_authenticated/interview/'
     | '/_authenticated/interviewers/'
     | '/_authenticated/knowledge/'
     | '/_authenticated/questions/'
     | '/_authenticated/report/'
+    | '/_authenticated/settings/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -143,6 +231,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/settings': {
+      id: '/_authenticated/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthenticatedSettingsRouteRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/settings/': {
+      id: '/_authenticated/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
     }
     '/_authenticated/report/': {
       id: '/_authenticated/report/'
@@ -179,6 +281,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedInterviewIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/guide/': {
+      id: '/_authenticated/guide/'
+      path: '/guide'
+      fullPath: '/guide/'
+      preLoaderRoute: typeof AuthenticatedGuideIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/growth/': {
       id: '/_authenticated/growth/'
       path: '/growth'
@@ -186,12 +295,64 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedGrowthIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/settings/voice': {
+      id: '/_authenticated/settings/voice'
+      path: '/voice'
+      fullPath: '/settings/voice'
+      preLoaderRoute: typeof AuthenticatedSettingsVoiceRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/settings/knowledge': {
+      id: '/_authenticated/settings/knowledge'
+      path: '/knowledge'
+      fullPath: '/settings/knowledge'
+      preLoaderRoute: typeof AuthenticatedSettingsKnowledgeRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/settings/interview': {
+      id: '/_authenticated/settings/interview'
+      path: '/interview'
+      fullPath: '/settings/interview'
+      preLoaderRoute: typeof AuthenticatedSettingsInterviewRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
+    '/_authenticated/settings/data': {
+      id: '/_authenticated/settings/data'
+      path: '/data'
+      fullPath: '/settings/data'
+      preLoaderRoute: typeof AuthenticatedSettingsDataRouteImport
+      parentRoute: typeof AuthenticatedSettingsRouteRoute
+    }
   }
 }
 
+interface AuthenticatedSettingsRouteRouteChildren {
+  AuthenticatedSettingsDataRoute: typeof AuthenticatedSettingsDataRoute
+  AuthenticatedSettingsInterviewRoute: typeof AuthenticatedSettingsInterviewRoute
+  AuthenticatedSettingsKnowledgeRoute: typeof AuthenticatedSettingsKnowledgeRoute
+  AuthenticatedSettingsVoiceRoute: typeof AuthenticatedSettingsVoiceRoute
+  AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
+}
+
+const AuthenticatedSettingsRouteRouteChildren: AuthenticatedSettingsRouteRouteChildren =
+  {
+    AuthenticatedSettingsDataRoute: AuthenticatedSettingsDataRoute,
+    AuthenticatedSettingsInterviewRoute: AuthenticatedSettingsInterviewRoute,
+    AuthenticatedSettingsKnowledgeRoute: AuthenticatedSettingsKnowledgeRoute,
+    AuthenticatedSettingsVoiceRoute: AuthenticatedSettingsVoiceRoute,
+    AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
+  }
+
+const AuthenticatedSettingsRouteRouteWithChildren =
+  AuthenticatedSettingsRouteRoute._addFileChildren(
+    AuthenticatedSettingsRouteRouteChildren,
+  )
+
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedSettingsRouteRoute: typeof AuthenticatedSettingsRouteRouteWithChildren
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedGrowthIndexRoute: typeof AuthenticatedGrowthIndexRoute
+  AuthenticatedGuideIndexRoute: typeof AuthenticatedGuideIndexRoute
   AuthenticatedInterviewIndexRoute: typeof AuthenticatedInterviewIndexRoute
   AuthenticatedInterviewersIndexRoute: typeof AuthenticatedInterviewersIndexRoute
   AuthenticatedKnowledgeIndexRoute: typeof AuthenticatedKnowledgeIndexRoute
@@ -200,8 +361,10 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedSettingsRouteRoute: AuthenticatedSettingsRouteRouteWithChildren,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedGrowthIndexRoute: AuthenticatedGrowthIndexRoute,
+  AuthenticatedGuideIndexRoute: AuthenticatedGuideIndexRoute,
   AuthenticatedInterviewIndexRoute: AuthenticatedInterviewIndexRoute,
   AuthenticatedInterviewersIndexRoute: AuthenticatedInterviewersIndexRoute,
   AuthenticatedKnowledgeIndexRoute: AuthenticatedKnowledgeIndexRoute,

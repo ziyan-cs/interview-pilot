@@ -1,6 +1,13 @@
 // 基于上游 nav-user.tsx，项目菜单只保留实际功能。
 import { useEffect, useState } from 'react'
-import { Activity, ChevronsUpDown, Info, Settings } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import {
+  Activity,
+  BookOpen,
+  ChevronsUpDown,
+  Info,
+  Settings,
+} from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   Dialog,
@@ -25,12 +32,11 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { apiBase } from '@/features/pilot/api'
-import { SettingsDialog } from '@/features/pilot/settings-dialog'
 
 export function NavProject() {
   const { isMobile } = useSidebar()
   const [open, setOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
   const [status, setStatus] = useState('检查中')
   async function check() {
     setStatus('检查中')
@@ -87,33 +93,51 @@ export function NavProject() {
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
-                  <Settings />
-                  系统设置
+                <DropdownMenuItem asChild>
+                  <Link to='/settings'>
+                    <Settings />
+                    系统设置
+                  </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void check()}>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setStatusOpen(true)
+                    void check()
+                  }}
+                >
                   <Activity />
-                  服务状态 · {status}
+                  服务状态
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setOpen(true)}>
-                  <Info />
-                  关于项目
+                <DropdownMenuItem asChild>
+                  <Link to='/guide'>
+                    <BookOpen />
+                    使用指南
+                  </Link>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setOpen(true)}>
+                <Info />
+                关于项目
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </SidebarMenuItem>
       </SidebarMenu>
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <Dialog open={statusOpen} onOpenChange={setStatusOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>服务状态</DialogTitle>
+            <DialogDescription>{status}</DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>关于项目</DialogTitle>
-            <DialogDescription>Interview Pilot · 面试领航员</DialogDescription>
+            <DialogDescription>Interview Pilot</DialogDescription>
           </DialogHeader>
-          <p className='text-sm text-muted-foreground'>
-            服务状态仅检查后端连通性。
-          </p>
         </DialogContent>
       </Dialog>
     </>
