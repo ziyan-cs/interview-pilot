@@ -556,8 +556,8 @@ export function Interview() {
     <>
       <PilotHeader section='' />
       <Main fixed>
-        <section className='flex h-full gap-6'>
-          <div className='flex w-full flex-col gap-2 sm:w-56 lg:w-72 2xl:w-80'>
+        <section className='flex h-full gap-3 lg:gap-4'>
+          <div className='flex w-full flex-col gap-2 sm:w-48 sm:shrink-0 lg:w-56 2xl:w-60'>
             <div className='sticky top-0 z-10 -mx-4 bg-background px-4 pb-3 shadow-md sm:static sm:z-auto sm:mx-0 sm:p-0 sm:shadow-none'>
               <div className='flex items-start justify-between'>
                 <div className='flex gap-2'>
@@ -607,16 +607,16 @@ export function Interview() {
                     aria-pressed={selectedId === item.id}
                     onClick={() => chooseProfile(item)}
                   >
-                    <div className='flex gap-2'>
-                      <Avatar className='size-14'>
+                    <div className='flex min-w-0 items-center gap-2'>
+                      <Avatar className='size-12 shrink-0'>
                         <AvatarImage src={item.avatar} alt={item.name} />
                         <AvatarFallback>{item.name.slice(0, 1)}</AvatarFallback>
                       </Avatar>
-                      <div>
-                        <span className='col-start-2 row-span-2 font-semibold'>
+                      <div className='min-w-0'>
+                        <span className='block truncate font-semibold'>
                           {item.name}
                         </span>
-                        <span className='col-start-2 row-span-2 row-start-2 line-clamp-2 text-ellipsis text-muted-foreground group-hover:text-accent-foreground/90'>
+                        <span className='block truncate text-muted-foreground group-hover:text-accent-foreground/90'>
                           {item.identity}
                         </span>
                       </div>
@@ -1083,29 +1083,29 @@ export function Interview() {
                 </>
               )}
               <div className='min-h-0 flex-1 overflow-y-auto'>
-                <div className='flex min-h-full flex-col items-center justify-center gap-5 p-4 sm:p-6'>
+                <div className='flex min-h-full flex-col items-center justify-center gap-4 p-3 sm:p-4'>
                   {selected && (
-                    <div className='grid w-full max-w-4xl items-center gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(15rem,0.75fr)] lg:gap-8'>
+                    <div className='grid w-full flex-1 items-center gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(16rem,0.85fr)] lg:gap-6'>
                       {scenes[selected.id] && (
                         <img
                           src={scenes[selected.id]}
                           alt=''
-                          className='max-h-[60vh] w-full rounded-xl object-contain'
+                          className='max-h-[72vh] w-full rounded-xl object-contain'
                         />
                       )}
                       <div className='min-w-0 space-y-5'>
                         <div>
-                          <p className='text-2xl font-semibold tracking-tight'>
+                          <p className='text-3xl font-semibold tracking-tight'>
                             {selected.name}
                           </p>
-                          <p className='mt-1 text-sm text-muted-foreground'>
+                          <p className='mt-1 text-base text-muted-foreground'>
                             {selected.identity}
                           </p>
                         </div>
                         {selected.specialties && (
                           <div className='border-t pt-4'>
                             <h3 className='text-sm font-semibold'>专项方向</h3>
-                            <p className='mt-2 text-sm leading-6 text-muted-foreground'>
+                            <p className='mt-2 text-base leading-7 text-foreground/80'>
                               {selected.specialties}
                             </p>
                           </div>
@@ -1113,7 +1113,7 @@ export function Interview() {
                         {selected.style && (
                           <div className='border-t pt-4'>
                             <h3 className='text-sm font-semibold'>面试方式</h3>
-                            <p className='mt-2 text-sm leading-6 text-muted-foreground'>
+                            <p className='mt-2 text-base leading-7 text-foreground/80'>
                               {selected.style}
                             </p>
                           </div>
@@ -1121,7 +1121,7 @@ export function Interview() {
                         {selected.background && (
                           <div className='border-t pt-4'>
                             <h3 className='text-sm font-semibold'>专业经历</h3>
-                            <p className='mt-2 text-sm leading-6 text-muted-foreground'>
+                            <p className='mt-2 text-base leading-7 text-foreground/80'>
                               {selected.background}
                             </p>
                           </div>
