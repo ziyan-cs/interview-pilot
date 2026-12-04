@@ -152,6 +152,8 @@ python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
 
 ## 协作记录与资料
 
+[010 核心交互重构方案](sessions/010-response.md) 已提交用户确认；方案尚未实施，当前产品状态仍以 009 为准。
+
 `sessions/` 按文件名排序阅读：`000-context.md` 是共同背景；`NNN-prompt.md` 是用户实际提供的要求，`NNN-response.md` 是对应回复，`NNN-z-序号-描述` 是补充材料；并非每轮都有 prompt。文字面试与知识库的衔接见 [002 开发记录](sessions/002-z-01-development.md) 和 [003 开发记录](sessions/003-z-01-development.md)。
 
 历史问答保留当时的路径：`001-backend-text-mvp.md`、`002-backend-text-mvp.md` 对应现 [002 原始开发记录](sessions/002-z-02-backend-text-mvp.md)；`002-development.md`、`003-development.md` 对应上述阶段记录，`003-real-api-evidence.json` 对应 [003 调用证据](sessions/003-z-02-real-api-evidence.json)。历史提到的 `sessions/README.md` 已移除，可通过 Git 历史查看。
