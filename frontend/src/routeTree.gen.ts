@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedReportIndexRouteImport } from './routes/_authenticated/report/index'
+import { Route as AuthenticatedQuestionsIndexRouteImport } from './routes/_authenticated/questions/index'
 import { Route as AuthenticatedKnowledgeIndexRouteImport } from './routes/_authenticated/knowledge/index'
+import { Route as AuthenticatedInterviewersIndexRouteImport } from './routes/_authenticated/interviewers/index'
 import { Route as AuthenticatedInterviewIndexRouteImport } from './routes/_authenticated/interview/index'
 import { Route as AuthenticatedGrowthIndexRouteImport } from './routes/_authenticated/growth/index'
 
@@ -31,10 +33,22 @@ const AuthenticatedReportIndexRoute =
     path: '/report/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedQuestionsIndexRoute =
+  AuthenticatedQuestionsIndexRouteImport.update({
+    id: '/questions/',
+    path: '/questions/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedKnowledgeIndexRoute =
   AuthenticatedKnowledgeIndexRouteImport.update({
     id: '/knowledge/',
     path: '/knowledge/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedInterviewersIndexRoute =
+  AuthenticatedInterviewersIndexRouteImport.update({
+    id: '/interviewers/',
+    path: '/interviewers/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedInterviewIndexRoute =
@@ -54,14 +68,18 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/growth/': typeof AuthenticatedGrowthIndexRoute
   '/interview/': typeof AuthenticatedInterviewIndexRoute
+  '/interviewers/': typeof AuthenticatedInterviewersIndexRoute
   '/knowledge/': typeof AuthenticatedKnowledgeIndexRoute
+  '/questions/': typeof AuthenticatedQuestionsIndexRoute
   '/report/': typeof AuthenticatedReportIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/growth': typeof AuthenticatedGrowthIndexRoute
   '/interview': typeof AuthenticatedInterviewIndexRoute
+  '/interviewers': typeof AuthenticatedInterviewersIndexRoute
   '/knowledge': typeof AuthenticatedKnowledgeIndexRoute
+  '/questions': typeof AuthenticatedQuestionsIndexRoute
   '/report': typeof AuthenticatedReportIndexRoute
 }
 export interface FileRoutesById {
@@ -70,21 +88,39 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/growth/': typeof AuthenticatedGrowthIndexRoute
   '/_authenticated/interview/': typeof AuthenticatedInterviewIndexRoute
+  '/_authenticated/interviewers/': typeof AuthenticatedInterviewersIndexRoute
   '/_authenticated/knowledge/': typeof AuthenticatedKnowledgeIndexRoute
+  '/_authenticated/questions/': typeof AuthenticatedQuestionsIndexRoute
   '/_authenticated/report/': typeof AuthenticatedReportIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/growth/' | '/interview/' | '/knowledge/' | '/report/'
+  fullPaths:
+    | '/'
+    | '/growth/'
+    | '/interview/'
+    | '/interviewers/'
+    | '/knowledge/'
+    | '/questions/'
+    | '/report/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/growth' | '/interview' | '/knowledge' | '/report'
+  to:
+    | '/'
+    | '/growth'
+    | '/interview'
+    | '/interviewers'
+    | '/knowledge'
+    | '/questions'
+    | '/report'
   id:
     | '__root__'
     | '/_authenticated'
     | '/_authenticated/'
     | '/_authenticated/growth/'
     | '/_authenticated/interview/'
+    | '/_authenticated/interviewers/'
     | '/_authenticated/knowledge/'
+    | '/_authenticated/questions/'
     | '/_authenticated/report/'
   fileRoutesById: FileRoutesById
 }
@@ -115,11 +151,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/questions/': {
+      id: '/_authenticated/questions/'
+      path: '/questions'
+      fullPath: '/questions/'
+      preLoaderRoute: typeof AuthenticatedQuestionsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/knowledge/': {
       id: '/_authenticated/knowledge/'
       path: '/knowledge'
       fullPath: '/knowledge/'
       preLoaderRoute: typeof AuthenticatedKnowledgeIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/interviewers/': {
+      id: '/_authenticated/interviewers/'
+      path: '/interviewers'
+      fullPath: '/interviewers/'
+      preLoaderRoute: typeof AuthenticatedInterviewersIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/interview/': {
@@ -143,7 +193,9 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedGrowthIndexRoute: typeof AuthenticatedGrowthIndexRoute
   AuthenticatedInterviewIndexRoute: typeof AuthenticatedInterviewIndexRoute
+  AuthenticatedInterviewersIndexRoute: typeof AuthenticatedInterviewersIndexRoute
   AuthenticatedKnowledgeIndexRoute: typeof AuthenticatedKnowledgeIndexRoute
+  AuthenticatedQuestionsIndexRoute: typeof AuthenticatedQuestionsIndexRoute
   AuthenticatedReportIndexRoute: typeof AuthenticatedReportIndexRoute
 }
 
@@ -151,7 +203,9 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedGrowthIndexRoute: AuthenticatedGrowthIndexRoute,
   AuthenticatedInterviewIndexRoute: AuthenticatedInterviewIndexRoute,
+  AuthenticatedInterviewersIndexRoute: AuthenticatedInterviewersIndexRoute,
   AuthenticatedKnowledgeIndexRoute: AuthenticatedKnowledgeIndexRoute,
+  AuthenticatedQuestionsIndexRoute: AuthenticatedQuestionsIndexRoute,
   AuthenticatedReportIndexRoute: AuthenticatedReportIndexRoute,
 }
 

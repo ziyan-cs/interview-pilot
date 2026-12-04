@@ -1,5 +1,5 @@
 import threading
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from app import workspace, llm
 from app.main import prompt
@@ -18,6 +18,7 @@ def index_worker():
     except Exception as exc:
         update_index({'state':'failed','error':str(exc)})
 class RootIn(BaseModel): path:str
+class AuthorizationIn(BaseModel): path:str; confirm:bool=False
 class ReviewIn(BaseModel): path:str; line:int; excerpt:str
 class DigestIn(BaseModel): id:int; digest:str; confirm:bool=False
 class DigestResult(BaseModel): summary:str=Field(min_length=1); points:list[str]; roles:list[str]
@@ -28,6 +29,26 @@ def safe(call,*args):
 
 @router.get('/config')
 def config(): return {'root':str(safe(workspace.root)),'allowed_root':str(workspace.ALLOWED)}
+@router.get('/authorizations')
+def authorizations(request:Request):
+    from app.settings import guard
+    guard(request)
+    return {'paths':[str(p) for p in safe(workspace.authorized_roots)]}
+
+@router.post('/authorizations')
+def authorize(body:AuthorizationIn,request:Request):
+    from app.settings import guard
+    guard(request)
+    if not body.confirm: raise HTTPException(400,detail='需要确认目录授权')
+    return {'paths':safe(workspace.authorize_root,body.path)}
+
+@router.delete('/authorizations')
+def revoke(body:AuthorizationIn,request:Request):
+    from app.settings import guard
+    guard(request)
+    if not body.confirm: raise HTTPException(400,detail='需要确认撤销授权')
+    return {'paths':safe(workspace.revoke_root,body.path)}
+
 @router.post('/config')
 def set_root(body:RootIn):
     with index_lock:

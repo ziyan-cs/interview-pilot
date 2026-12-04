@@ -121,3 +121,15 @@ class GrowthPoint(BaseModel):
 class GrowthOut(BaseModel):
     role_id: str
     points: list[GrowthPoint]
+
+class QuestionInput(BaseModel):
+    role_id: Literal['cpp','web']
+    category: Literal['technical','project','scenario','behavioral']
+    content: str = Field(min_length=1,max_length=5000)
+    points: str = Field(min_length=1,max_length=2000)
+    difficulty: str = Field(min_length=1,max_length=100)
+    evaluation: str = Field(min_length=1,max_length=5000)
+    reference: str = Field(default='',max_length=5000)
+    review_status: str = Field(default='人工录入',max_length=100)
+    source: str = Field(default='',max_length=5000)
+    active: bool = True

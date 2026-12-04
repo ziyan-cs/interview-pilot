@@ -52,8 +52,6 @@ def check_environment(mode):
             fail(f'未找到 {command}；请安装并加入 PATH。')
     if not (FRONTEND / 'node_modules' / '.bin' / ('vite.cmd' if os.name == 'nt' else 'vite')).exists():
         fail('前端依赖缺失；请在 frontend 目录运行 corepack pnpm install --frozen-lockfile。')
-    if not (ROOT / '.env').is_file():
-        fail('缺少根目录 .env；请复制 .env.example 并填写 DeepSeek 配置。')
     if mode == 'uv':
         backend = ['uv', 'run', '--no-sync', '--project', str(ROOT / 'backend'), 'python']
     else:
@@ -61,17 +59,13 @@ def check_environment(mode):
         if not python.exists():
             fail('缺少根目录 .venv；请创建 Python 虚拟环境并执行 pip install -r backend/requirements.txt。')
         backend = [str(python)]
-    # dotenv 自身解析配置，环境变量优先；不输出任何密钥。
-    probe = ("import sys; from dotenv import dotenv_values; import os; "
-             "from fastapi import FastAPI; import uvicorn, sqlalchemy, alembic, multipart, numpy, sherpa_onnx; "
-             "v={**dotenv_values('.env'),**os.environ}; "
-             "sys.exit(0 if all(v.get(k,'').strip() for k in ('DEEPSEEK_API_KEY','DEEPSEEK_BASE_URL','DEEPSEEK_MODEL')) else 3)")
+    # 缺少模型配置也允许启动，以便从本地 Web 设置完成配置。
+    probe = ("from dotenv import dotenv_values; "
+             "from fastapi import FastAPI; import uvicorn, sqlalchemy, alembic, multipart, numpy, sherpa_onnx")
     try:
         result = subprocess.run(backend + ['-c', probe], cwd=ROOT, timeout=45, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         fail(f'后端依赖检查失败：{exc}；请按照 README 安装对应依赖。')
-    if result.returncode == 3:
-        fail('DeepSeek 配置不完整；请在 .env 中填写 API key、base URL 和 model。')
     if result.returncode:
         fail('后端环境或依赖不完整；请按照 README 安装对应依赖。')
     free_port(BACKEND_PORT)

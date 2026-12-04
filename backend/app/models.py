@@ -22,13 +22,16 @@ class Question(Base):
     evaluation: Mapped[str] = mapped_column(Text)
     reference: Mapped[str] = mapped_column(Text)
     review_status: Mapped[str]
+    source: Mapped[str] = mapped_column(Text, default='', server_default='')
     active: Mapped[bool] = mapped_column(default=True)
+    user_modified: Mapped[bool] = mapped_column(default=False, server_default='0')
 class Interview(Base):
     __tablename__ = 'interviews'
     id: Mapped[str] = mapped_column(String, primary_key=True)
     role_id: Mapped[str] = mapped_column(ForeignKey('roles.id'))
     status: Mapped[str] = mapped_column(default='active')
     question_ids: Mapped[str] = mapped_column(Text)
+    question_snapshots: Mapped[str | None] = mapped_column(Text, nullable=True)
     question_index: Mapped[int] = mapped_column(default=0)
     followups: Mapped[int] = mapped_column(default=0)
     pending_request: Mapped[str | None] = mapped_column(nullable=True)

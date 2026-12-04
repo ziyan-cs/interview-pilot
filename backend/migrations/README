@@ -7,3 +7,5 @@ SQLite 迁移由 Alembic 管理，后端启动时自动执行 upgrade head。
 升级验证：对备份副本设置独立 DATABASE_URL，运行 `PYTHONPATH=backend backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head`，检查 `PRAGMA integrity_check`、`PRAGMA foreign_key_check` 和原有记录数量。Windows 的环境变量设置方式不同且尚未验证。
 
 013 迁移 d4f013 一次性按姓名更新已有六位角色的定稿资料，保留已有角色 ID 和历史；后续启动不会覆盖用户编辑。该资料更新无法自动还原。e5f013 增加删除标记，防止用户删除的预置角色重启后重新出现；删除角色不删除历史面试或角色快照。降级删除该表会丢失删除标记，后续启动可能重新创建预置角色，请先备份并确认。
+
+015 迁移 f6a015 保存题库人工修改标记与来源字段，为每个已有面试按迁移时可见题库填充快照；无法恢复迁移前曾改变的题目版本。此后题库编辑不会改变已冻结的题干与评分依据。降级会移除快照及来源字段，请先备份。

@@ -11,7 +11,38 @@ from app import config
 STORE = config.ROOT / '.knowledge-index'
 PROJECT_ROOT = (config.ROOT / 'knowledge').resolve()
 ALLOWED = Path(config.CONFIG.get('KNOWLEDGE_ALLOWED_ROOT') or PROJECT_ROOT).expanduser().resolve()
-def permitted(p): return p.is_relative_to(ALLOWED) or p.is_relative_to(PROJECT_ROOT)
+def authorized_roots():
+    with db() as conn:
+        row=conn.execute("SELECT value FROM settings WHERE key='authorized_roots'").fetchone()
+    try:
+        return [Path(p) for p in json.loads(row[0])] if row else []
+    except (ValueError,TypeError):
+        raise ValueError('授权目录配置无效')
+
+def permitted(p):
+    return any(p.is_relative_to(base) for base in [ALLOWED,PROJECT_ROOT,*authorized_roots()])
+
+def authorize_root(path):
+    try:
+        resolved=Path(path).expanduser().resolve(strict=True)
+        if not resolved.is_dir(): raise ValueError()
+    except (OSError,ValueError): raise ValueError('目录不存在或不可读取')
+    roots=authorized_roots()
+    if resolved not in roots:
+        roots.append(resolved)
+        with db() as conn: conn.execute("INSERT OR REPLACE INTO settings VALUES ('authorized_roots',?)",(json.dumps([str(p) for p in roots],ensure_ascii=False),))
+    return [str(p) for p in roots]
+
+def revoke_root(path):
+    roots=authorized_roots(); target=Path(path)
+    if target not in roots: raise ValueError('授权目录不存在')
+    current=root()
+    remaining=[p for p in roots if p != target]
+    permitted_after=any(current.is_relative_to(p) for p in [ALLOWED,PROJECT_ROOT,*remaining])
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings VALUES ('authorized_roots',?)",(json.dumps([str(p) for p in remaining],ensure_ascii=False),))
+        if not permitted_after: conn.execute("INSERT OR REPLACE INTO settings VALUES ('root',?)",(str(PROJECT_ROOT),))
+    return [str(p) for p in remaining]
 MAX_FILE = 2 * 1024 * 1024
 
 

@@ -1,6 +1,6 @@
 // 基于上游 nav-user.tsx，项目菜单只保留实际功能。
 import { useEffect, useState } from 'react'
-import { Activity, ChevronsUpDown, Info } from 'lucide-react'
+import { Activity, ChevronsUpDown, Info, Settings } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   Dialog,
@@ -25,10 +25,12 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { apiBase } from '@/features/pilot/api'
+import { SettingsDialog } from '@/features/pilot/settings-dialog'
 
 export function NavProject() {
   const { isMobile } = useSidebar()
   const [open, setOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [status, setStatus] = useState('检查中')
   async function check() {
     setStatus('检查中')
@@ -59,7 +61,7 @@ export function NavProject() {
                   <span className='truncate font-semibold'>
                     Local Workspace
                   </span>
-                  <span className='truncate text-xs'>{status}</span>
+                  <span className='truncate text-xs'>本地工作空间</span>
                 </div>
                 <ChevronsUpDown className='ms-auto size-4' />
               </SidebarMenuButton>
@@ -79,29 +81,34 @@ export function NavProject() {
                     <span className='truncate font-semibold'>
                       Local Workspace
                     </span>
-                    <span className='truncate text-xs'>{status}</span>
+                    <span className='truncate text-xs'>本地工作空间</span>
                   </div>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+                  <Settings />
+                  系统设置
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void check()}>
                   <Activity />
                   服务状态 · {status}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setOpen(true)}>
                   <Info />
-                  About
+                  关于项目
                 </DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </SidebarMenuItem>
       </SidebarMenu>
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>About</DialogTitle>
+            <DialogTitle>关于项目</DialogTitle>
             <DialogDescription>Interview Pilot · 面试领航员</DialogDescription>
           </DialogHeader>
           <p className='text-sm text-muted-foreground'>

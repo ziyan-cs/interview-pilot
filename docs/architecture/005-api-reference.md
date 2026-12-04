@@ -49,7 +49,7 @@
 
 ## 011 知识工作台
 
-本机单用户接口，默认允许读取项目 `knowledge/` 下的 Markdown。可在根目录 `.env` 设置 `KNOWLEDGE_ALLOWED_ROOT=/绝对路径/允许的目录` 并重启后端；项目知识目录仍可用。`POST /workspace/config` 在项目目录或允许目录内选择当前根目录，不能越界；原目录只读。
+本机单用户接口，默认允许读取项目 `knowledge/` 下的 Markdown。可通过系统设置确认授权或撤销本地目录，也可在根目录 `.env` 设置 `KNOWLEDGE_ALLOWED_ROOT`；项目知识目录始终可用。`POST /workspace/config` 在项目目录或允许目录内选择当前根目录，不能越界；原目录只读。
 
 | 方法与路径 | 用途 |
 | --- | --- |
@@ -76,3 +76,5 @@
 - 角色快照作为不可信用户数据注入面试官和报告请求，不覆盖系统指令、评分标准与服务端状态。模型调用仍由后端发起，可能产生费用。成长数据提供 `comparison_key`；界面只比较同岗位、同评分版本、角色背景/专项/风格/难度及模拟公司一致的完整面试，旧无角色资料因无法证明可比而不纳入趋势比较。
 
 014：面试历史增加 `interviewer_avatar`，来自创建会话时的角色快照，旧无快照会话返回 null。成长点增加已有报告的 `knowledge_gaps`，仅供客户端在同岗位、角色配置和评分版本的完整报告间做原文重复统计。内置岗位资料检索会进入回答与报告模型请求，报告 `knowledge_evidence` 保留引用；工作台 Markdown 索引不自动进入面试请求，也尚未提供面试官自定义来源绑定。
+
+015 首批接口：`GET/PUT /api/v1/settings` 获取非敏感状态或保存模型设置；读取和参数错误不回显密钥，`POST /settings/test` 主动调用模型并可能收费。`POST /settings/backup` 在线备份，`GET /settings/backup/{name}` 下载；仅允许本机来源。`GET/POST/DELETE /workspace/authorizations` 查询、确认授权或撤销本机目录，撤销后当前目录不再允许时回退项目目录。`GET/POST /questions`、`PUT /questions/{id}` 管理岗位题库及启停，管理接口仅本机访问。新建面试冻结题目；旧会话的题目冻结于迁移时，不代表更早版本。

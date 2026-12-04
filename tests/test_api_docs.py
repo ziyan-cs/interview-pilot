@@ -4,7 +4,7 @@ def test_openapi_groups_examples_and_errors(client):
     spec=client.get('/openapi.json').json()
     operations={ (method,path):operation for path,methods in spec['paths'].items() for method,operation in methods.items() }
     tags={tag for operation in operations.values() for tag in operation.get('tags',[])}
-    assert tags=={'健康检查','岗位','面试','面试官','语音','报告','知识库','知识工作台','成长'}
+    assert tags=={'健康检查','岗位','面试','面试官','语音','报告','知识库','知识工作台','成长','系统设置','题库'}
     assert ('get','/api/v1/interviewers') in operations
     assert ('post','/api/v1/interviewers') in operations
     answer=operations[('post','/api/v1/interviews/{iid}/answers')]

@@ -17,7 +17,7 @@ def generate(prompt, payload, schema):
     request = {'model': config.MODEL, 'messages': [{'role':'system','content':prompt}, {'role':'user','content':serialized}], 'response_format':{'type':'json_object'}, 'stream':False, 'max_tokens': max_tokens}
     for attempt in range(2):
         try:
-            response = httpx.post(config.BASE_URL.rstrip('/') + '/chat/completions', headers={'Authorization':f'Bearer {config.API_KEY}'}, json=request, timeout=60)
+            response = httpx.post(config.BASE_URL.rstrip('/') + '/chat/completions', headers={'Authorization':f'Bearer {config.API_KEY}'}, json=request, timeout=config.REQUEST_TIMEOUT)
             if response.status_code in (401,403): raise ModelError('DeepSeek 鉴权失败')
             if response.status_code == 429 or response.status_code >= 500:
                 if attempt == 0: continue

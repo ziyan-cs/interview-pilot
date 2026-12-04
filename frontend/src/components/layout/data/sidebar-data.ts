@@ -1,5 +1,7 @@
 import {
   BookOpen,
+  ListChecks,
+  Users,
   ChartNoAxesCombined,
   LayoutDashboard,
   MessagesSquare,
@@ -13,18 +15,25 @@ export const sidebarData: SidebarData = {
   teams: [{ name: 'Interview Pilot', logo: Command, plan: '面试领航员' }],
   navGroups: [
     {
-      title: 'Workspace',
+      title: '训练工作台',
       items: [
-        { title: 'Dashboard', url: '/', icon: LayoutDashboard },
-        { title: 'Interview', url: '/interview', icon: MessagesSquare },
+        { title: '总览', url: '/', icon: LayoutDashboard },
+        { title: '模拟面试', url: '/interview', icon: MessagesSquare },
       ],
     },
     {
-      title: 'Development',
+      title: '资源管理',
       items: [
-        { title: 'Reports', url: '/report', icon: ScrollText },
-        { title: 'Growth', url: '/growth', icon: ChartNoAxesCombined },
-        { title: 'Knowledge', url: '/knowledge', icon: BookOpen },
+        { title: '面试官管理', url: '/interviewers', icon: Users },
+        { title: '岗位与题库', url: '/questions', icon: ListChecks },
+        { title: '知识库', url: '/knowledge', icon: BookOpen },
+      ],
+    },
+    {
+      title: '能力提升',
+      items: [
+        { title: '评估报告', url: '/report', icon: ScrollText },
+        { title: '成长分析', url: '/growth', icon: ChartNoAxesCombined },
       ],
     },
   ],

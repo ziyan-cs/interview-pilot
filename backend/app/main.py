@@ -11,7 +11,7 @@ from sqlalchemy import select, text
 from app import config, llm, knowledge, voice, online_search
 from app.database import Base, Session, engine
 from app.models import Role, Question, Interview, Message, Report, Transcription, InterviewerProfile, InterviewerTombstone, now
-from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut, KnowledgeOut, GrowthOut, InterviewerData, InterviewerOut
+from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut, KnowledgeOut, GrowthOut, InterviewerData, InterviewerOut, QuestionInput
 
 ROOT = config.BACKEND
 rubrics = json.loads((ROOT/'data/rubrics.json').read_text(encoding='utf-8'))
@@ -24,13 +24,14 @@ def load_data():
             rows=json.loads((ROOT/'data'/filename).read_text(encoding='utf-8'))
             if model is Question:
                 for old in db.scalars(select(Question)):
-                    old.active = False
+                    if not old.user_modified: old.active = False
             for row in rows:
                 if model is Role: row['skills'] = json.dumps(row['skills'], ensure_ascii=False)
                 item=db.get(model,row['id'])
                 if item:
-                    for key, value in row.items(): setattr(item,key,value)
-                    if model is Question: item.active=True
+                    if model is not Question or not item.user_modified:
+                        for key, value in row.items(): setattr(item,key,value)
+                        if model is Question: item.active=True
                 else:
                     db.add(model(**row))
             db.flush()
@@ -52,6 +53,8 @@ async def lifespan(app):
     migration = Config(str(ROOT / "alembic.ini"))
     migration.set_main_option("script_location", str(ROOT / "migrations"))
     command.upgrade(migration, "head")
+    from app import settings
+    settings.load()
     load_data()
     # 单进程部署：重启后释放上次中断的生成，已保存的回答仍可重试。
     with Session.begin() as db:
@@ -63,7 +66,7 @@ async def lifespan(app):
 app = FastAPI(title='Interview Pilot', version='0.2.0', lifespan=lifespan,
     description='本地单用户面试 API。文字回答会发送给模型服务；音频仅在本地临时处理。',
     openapi_tags=[{'name':name,'description':description} for name,description in [
-        ('健康检查','检查服务是否可用'),('岗位','查询可用岗位'),('面试官','管理虚拟面试官资料'),('面试','创建、恢复、回答、结束与历史'),
+        ('健康检查','检查服务是否可用'),('系统设置','本机模型与面试设置'),('题库','本机题库管理'),('岗位','查询可用岗位'),('面试官','管理虚拟面试官资料'),('面试','创建、恢复、回答、结束与历史'),
         ('语音','本地转写与人工确认'),('报告','评估报告查询与重试'),('知识库','检索岗位资料'),('知识工作台','只读本地知识与审核'),('成长','查询岗位历史评分')]])
 
 _ERROR_DESCRIPTIONS = {404:'资源不存在',409:'会话状态冲突',413:'音频超过大小限制',422:'输入参数或音频不合法',503:'模型或本地识别服务不可用'}
@@ -77,6 +80,8 @@ def problem_handler(request: Request, exc: Problem):
     return JSONResponse(status_code=exc.status, content={'error':{'code':exc.code,'message':exc.message}})
 @app.exception_handler(RequestValidationError)
 def validation_handler(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith('/api/v1/settings'):
+        return JSONResponse(status_code=422, content={'error':{'code':'invalid_input','message':'设置参数不合法'}})
     return JSONResponse(status_code=422, content={'error':{'code':'invalid_input','message':'请求参数不合法','details':json.loads(json.dumps(exc.errors(), default=str))}})
 def fail(status, code, message): raise Problem(status,code,message)
 def get_interview(db, iid):
@@ -91,8 +96,17 @@ def snapshot(db, interview):
     messages = ordered_messages(db, interview.id)
     return {'id':interview.id,'role_id':interview.role_id,'interviewer_id':interview.interviewer_id,'interviewer_snapshot':json.loads(interview.interviewer_snapshot) if interview.interviewer_snapshot else None,'status':interview.status,'finished_at':interview.finished_at.isoformat() if interview.finished_at else None,'completed_questions':min(interview.question_index,4),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < 4 else None,'messages':[{**message_dict(m), 'knowledge': json.loads(m.knowledge) if m.speaker == 'student' and m.knowledge else []} for m in messages]}
 def lock_db(db): db.execute(text('BEGIN IMMEDIATE'))
+def question_data(q):
+    return {key:getattr(q,key) for key in ('id','role_id','category','content','points','difficulty','evaluation','reference','review_status','source')}
+
+def interview_question(db, interview, question_id):
+    from types import SimpleNamespace
+    saved=json.loads(interview.question_snapshots or '{}').get(question_id)
+    if saved: return SimpleNamespace(**saved)
+    return db.get(Question,question_id)
+
 def add_question(db, interview):
-    q = db.get(Question,json.loads(interview.question_ids)[interview.question_index])
+    q = interview_question(db,interview,json.loads(interview.question_ids)[interview.question_index])
     db.add(Message(id=uid(), interview_id=interview.id,question_id=q.id,speaker='assistant',text=q.content))
 def prompt(name): return (ROOT/'app/prompts'/name).read_text(encoding='utf-8')
 
@@ -115,6 +129,36 @@ def comparison_key(interview):
     profile=json.loads(interview.interviewer_snapshot)
     relevant={key:profile.get(key,'') for key in ('role_id','identity','company','background','specialties','style','difficulty')}
     return hashlib.sha256(json.dumps(relevant,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+
+@app.get('/api/v1/questions',tags=['题库'],summary='管理岗位题库')
+def list_questions(request: Request, role_id: str | None=None):
+    from app.settings import guard
+    guard(request)
+    if role_id and role_id not in ('cpp','web'): fail(422,'invalid_input','岗位无效')
+    with Session() as db:
+        query=select(Question).order_by(Question.role_id,Question.category,Question.id)
+        if role_id: query=query.where(Question.role_id==role_id)
+        return [{**question_data(q),'active':q.active} for q in db.scalars(query)]
+
+@app.post('/api/v1/questions',tags=['题库'],status_code=201)
+def create_question(request: Request, body: QuestionInput):
+    from app.settings import guard
+    guard(request)
+    with Session.begin() as db:
+        q=Question(id=uid(),user_modified=True,**body.model_dump())
+        db.add(q); db.flush()
+        return {**question_data(q),'active':q.active}
+
+@app.put('/api/v1/questions/{qid}',tags=['题库'])
+def edit_question(qid: str, request: Request, body: QuestionInput):
+    from app.settings import guard
+    guard(request)
+    with Session.begin() as db:
+        q=db.get(Question,qid)
+        if not q: fail(404,'not_found','题目不存在')
+        for key,value in body.model_dump().items(): setattr(q,key,value)
+        q.user_modified=True
+        return {**question_data(q),'active':q.active}
 
 @app.get('/api/v1/interviewers',response_model=list[InterviewerOut],tags=['面试官'])
 def list_interviewers():
@@ -158,14 +202,14 @@ def create(body: CreateInterview):
             if not item: fail(404,'not_found','面试官不存在')
             profile={'id':item.id,**json.loads(item.data)}
             if profile['role_id']!=body.role_id: fail(422,'invalid_input','面试岗位与面试官配置不一致')
-        ids=[]
+        ids=[]; question_snapshots={}
         for category in config.CATEGORIES:
             candidates = list(db.scalars(select(Question).where(Question.role_id==body.role_id,Question.category==category,Question.active==True).order_by(Question.id)))
             # 题库仍是问题来源；技术题优先选择有本岗位知识依据的候选题。
             q = max(candidates, key=lambda item: bool(knowledge.search(body.role_id,item.content+' '+item.points,1))) if candidates else None
             if not q: fail(503,'question_missing','岗位题库不完整')
-            ids.append(q.id)
-        interview=Interview(id=uid(),role_id=body.role_id,interviewer_id=body.interviewer_id,interviewer_snapshot=json.dumps(profile,ensure_ascii=False) if profile else None,question_ids=json.dumps(ids),status='active',question_index=0,followups=0)
+            ids.append(q.id); question_snapshots[q.id]=question_data(q)
+        interview=Interview(id=uid(),role_id=body.role_id,interviewer_id=body.interviewer_id,interviewer_snapshot=json.dumps(profile,ensure_ascii=False) if profile else None,question_ids=json.dumps(ids),question_snapshots=json.dumps(question_snapshots,ensure_ascii=False),status='active',question_index=0,followups=0)
         db.add(interview); db.flush(); add_question(db, interview); db.flush()
         return snapshot(db,interview)
 @app.get('/api/v1/interviews', response_model=list[HistoryOut], tags=['面试'], summary='获取面试历史', description='可按岗位筛选，limit 范围 1–100，offset 从 0 开始。', responses=error_docs(422))
@@ -209,7 +253,7 @@ def answer(iid: str, body: AnswerIn):
             db.add(existing)
         interview.pending_request=body.request_id
         db.commit()
-        q=db.get(Question,body.question_id); role=db.get(Role,interview.role_id)
+        q=interview_question(db,interview,body.question_id); role=db.get(Role,interview.role_id)
         evidence=knowledge.search(role.id,q.content+' '+q.points+' '+body.text)
         question_text=q.content
         payload={'interviewer':json.loads(interview.interviewer_snapshot) if interview.interviewer_snapshot else None,'role':role.name,'rubric':rubrics['roles'][role.id], 'question':q.content,'evaluation_points':q.evaluation, 'progress':{'completed_questions':interview.question_index,'followups':interview.followups}, 'conversation':[{'question_id':m.question_id,'speaker':m.speaker,'text':m.text} for m in ordered_messages(db,iid)]}
@@ -250,7 +294,7 @@ def generate_report(iid):
         all_msgs=ordered_messages(db,iid)
         evidence_by_id={}
         for m in msgs:
-            q=db.get(Question,m.question_id)
+            q=interview_question(db,i,m.question_id)
             for doc in knowledge.search(role.id,q.content+' '+q.points+' '+m.text,2) + (json.loads(m.knowledge) if m.knowledge else []): evidence_by_id[doc['id']]=doc
         evidence=list(evidence_by_id.values())
         payload={'interviewer':json.loads(i.interviewer_snapshot) if i.interviewer_snapshot else None,'role':role.name,'rubric':{'role':rubrics['roles'][role.id],'anchors':rubrics['score_anchors']},'knowledge':evidence,'messages':[{'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text} for m in all_msgs]}
@@ -358,3 +402,5 @@ async def create_transcription(iid: str, question_id: str = Form(..., descriptio
 # 延迟注册，避免路由模块在初始化时循环引用。
 from app.workspace_routes import router as workspace_router
 app.include_router(workspace_router)
+from app.settings import router as settings_router
+app.include_router(settings_router)
