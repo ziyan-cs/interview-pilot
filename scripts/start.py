@@ -18,6 +18,8 @@ FRONTEND = ROOT / 'frontend'
 HOST = '127.0.0.1'
 BACKEND_PORT, FRONTEND_PORT = 8000, 5173
 processes = []
+starting_child = False
+deferred_stop = False
 
 
 def log(level, message):
@@ -86,14 +88,22 @@ def configure_nixos():
 
 
 def start(cmd, cwd):
+    global starting_child
     if os.name == 'nt':
         # corepack.cmd 等批处理文件通过 cmd 执行，taskkill /T 负责后代进程。
         if cmd[0] in ('uv', 'corepack'):
             cmd[0] = shutil.which(cmd[0]) or cmd[0]
-        process = subprocess.Popen(cmd, cwd=cwd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
-    else:
-        process = subprocess.Popen(cmd, cwd=cwd, start_new_session=True)
-    processes.append(process)
+    starting_child = True
+    try:
+        if os.name == 'nt':
+            process = subprocess.Popen(cmd, cwd=cwd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+        else:
+            process = subprocess.Popen(cmd, cwd=cwd, start_new_session=True)
+        processes.append(process)
+    finally:
+        starting_child = False
+    if deferred_stop:
+        raise KeyboardInterrupt
     return process
 
 
@@ -114,6 +124,10 @@ def wait_ready(url, name, process):
 
 
 def cleanup():
+    # 清理期间不被重复的 Ctrl+C 或终止信号打断。
+    for name in ('SIGINT', 'SIGTERM', 'SIGHUP'):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), signal.SIG_IGN)
     for process in reversed(processes):
         if os.name == 'nt':
             if process.poll() is None:
@@ -136,6 +150,23 @@ def cleanup():
             else:
                 process.kill()
             process.wait()
+    if os.name != 'nt':
+        # 组长可能已退出，但它的后代仍在同一进程组里。
+        deadline = time.monotonic() + 3
+        remaining = {process.pid for process in processes}
+        while remaining and time.monotonic() < deadline:
+            for pid in tuple(remaining):
+                try:
+                    os.killpg(pid, 0)
+                except ProcessLookupError:
+                    remaining.remove(pid)
+            if remaining:
+                time.sleep(0.1)
+        for pid in remaining:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
     if processes:
         log('INFO', '前后端进程已停止。')
 
@@ -144,6 +175,15 @@ def main():
     if len(sys.argv) != 2 or sys.argv[1] not in ('uv', 'python'):
         log('ERROR', '用法：start.py uv|python')
         return 2
+    def stop_on_signal(signum, frame):
+        global deferred_stop
+        if starting_child:
+            deferred_stop = True
+        else:
+            raise KeyboardInterrupt
+    for name in ('SIGINT', 'SIGTERM', 'SIGHUP'):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop_on_signal)
     try:
         os.chdir(ROOT)
         configure_nixos()
