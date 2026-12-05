@@ -1,0 +1,41 @@
+{
+  "synthetic_answer": "我参与过一个服务项目，发现响应延迟上升后排查了问题，并和同事一起讨论了改进方案。",
+  "results": [
+    {
+      "id": "alex",
+      "question": "你提到的这个服务项目里，连接、锁、缓冲区这类资源，你在代码中是怎么管理它们生命周期的？如果中途抛异常，靠什么保证资源不会泄漏？",
+      "stage": "discussion",
+      "followups": 1
+    },
+    {
+      "id": "claire",
+      "question": "明白，这段经历先记下了。我想把话题稍微拉回到 JavaScript 本身：能不能用一个具体的例子说明执行顺序，比如一段代码里同时有 Promise.then 回调和 setTimeout，谁先执行、为什么？",
+      "stage": "discussion",
+      "followups": 1
+    },
+    {
+      "id": "victor",
+      "question": "你提到响应延迟上升，能具体说说当时是先从哪些指标或日志入手的吗？是怎么把范围一步步缩小到某个模块或资源上的？",
+      "stage": "discussion",
+      "followups": 1
+    },
+    {
+      "id": "ethan",
+      "question": "明白了。回到数据这一侧：在那个项目里，接口返回的字段和结构如果和预期不一致，你们前端是怎么确认数据可靠的？有用到类型断言或者运行时校验吗？",
+      "stage": "discussion",
+      "followups": 1
+    },
+    {
+      "id": "grace",
+      "question": "能不能具体说说你当时是怎么排查响应延迟的，比如看了哪些指标或用了什么方式定位问题？",
+      "stage": "discussion",
+      "followups": 1
+    },
+    {
+      "id": "marcus",
+      "question": "谢谢，不过这块还比较笼统。能不能把延迟上升的那次排查讲具体一点：你当时是怎么定位到根因的，比如看了哪些指标或日志，问题是否跟多线程共享数据、锁竞争有关，以及你自己具体改了什么？",
+      "stage": "discussion",
+      "followups": 1
+    }
+  ]
+}

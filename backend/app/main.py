@@ -107,10 +107,16 @@ def get_interview(db, iid):
 def ordered_messages(db, iid):
     return list(db.scalars(select(Message).where(Message.interview_id==iid).order_by(Message.created_at, Message.id)))
 def message_dict(m):
-    return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'transcription_id':m.transcription_id,'created_at':m.created_at.isoformat(),'knowledge':json.loads(m.knowledge) if m.knowledge else []}
+    return {'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'request_id':m.request_id,'transcription_id':m.transcription_id,'created_at':m.created_at.isoformat(),'phase':m.phase,'knowledge':json.loads(m.knowledge) if m.knowledge else []}
 def snapshot(db, interview):
     messages = ordered_messages(db, interview.id)
-    return {'id':interview.id,'role_id':interview.role_id,'interviewer_id':interview.interviewer_id,'interviewer_snapshot':json.loads(interview.interviewer_snapshot) if interview.interviewer_snapshot else None,'status':interview.status,'finished_at':interview.finished_at.isoformat() if interview.finished_at else None,'completed_questions':min(interview.question_index,len(json.loads(interview.question_ids))),'question_total':len(json.loads(interview.question_ids)),'followups':interview.followups,'current_question_id':json.loads(interview.question_ids)[interview.question_index] if interview.status=='active' and interview.question_index < len(json.loads(interview.question_ids)) else None,'messages':[{**message_dict(m), 'knowledge': json.loads(m.knowledge) if m.speaker == 'student' and m.knowledge else []} for m in messages]}
+    return {'id':interview.id,'role_id':interview.role_id,'interviewer_id':interview.interviewer_id,'interviewer_snapshot':json.loads(interview.interviewer_snapshot) if interview.interviewer_snapshot else None,'status':interview.status,'finished_at':interview.finished_at.isoformat() if interview.finished_at else None,'completed_questions':min(interview.question_index,len(json.loads(interview.question_ids))),'question_total':len(json.loads(interview.question_ids)),'followups':interview.followups,'stage':interview.stage,'current_question_id':current_question_id(interview),'messages':[{**message_dict(m), 'knowledge': json.loads(m.knowledge) if m.speaker == 'student' and m.knowledge else []} for m in messages]}
+def current_question_id(interview):
+    ids=json.loads(interview.question_ids)
+    if interview.status!='active' or not ids: return None
+    if interview.stage=='closing': return ids[-1]
+    return ids[interview.question_index] if interview.question_index<len(ids) else None
+
 def lock_db(db): db.execute(text('BEGIN IMMEDIATE'))
 def question_data(q):
     data={key:getattr(q,key) for key in ('id','role_id','category','content','points','difficulty','evaluation','reference','review_status','source','title')}
@@ -131,6 +137,9 @@ def interview_question(db, interview, question_id):
 def question_list(q,field):
     value=getattr(q,field,[])
     return json.loads(value or '[]') if isinstance(value,str) else (value or [])
+
+def explicitly_unable(answer):
+    return bool(re.fullmatch(r'\s*(?:这个|这题|这个问题)?\s*(?:我)?(?:不会|不清楚|不知道|不太懂|没有了解|没接触过|不了解)(?:，?(?:抱歉|暂时不会|可以换一题吗))?[。！!？?\s]*',answer))
 
 def add_question(db, interview):
     q = interview_question(db,interview,json.loads(interview.question_ids)[interview.question_index])
@@ -284,8 +293,11 @@ def create(body: CreateInterview):
         ids=[q.id for q in selected]
         question_snapshots={q.id:question_data(q) for q in selected}
         params={'mode':effective.mode,'focus':effective.focus,'difficulty':effective.difficulty,'question_count':len(ids),'max_followups':config.MAX_FOLLOWUPS}
-        interview=Interview(id=uid(),role_id=body.role_id,interviewer_id=body.interviewer_id,interviewer_snapshot=json.dumps(profile,ensure_ascii=False) if profile else None,question_ids=json.dumps(ids),question_snapshots=json.dumps(question_snapshots,ensure_ascii=False),plan=json.dumps(params,ensure_ascii=False),status='active',question_index=0,followups=0)
-        db.add(interview); db.flush(); add_question(db, interview); db.flush()
+        interview=Interview(id=uid(),role_id=body.role_id,interviewer_id=body.interviewer_id,interviewer_snapshot=json.dumps(profile,ensure_ascii=False) if profile else None,question_ids=json.dumps(ids),question_snapshots=json.dumps(question_snapshots,ensure_ascii=False),plan=json.dumps(params,ensure_ascii=False),status='active',question_index=0,followups=0,stage='opening')
+        db.add(interview); db.flush()
+        openings={'alex':'你好，这轮我们聊聊后端基础和实际开发中的技术细节。先介绍一下你最近接触过的相关工作或学习经历吧。','claire':'你好，今天会结合前端实现和工程实践交流。先说说你最近做过或学习过的前端内容吧。','victor':'你好，这轮会关注系统设计和技术取舍。先介绍一段你熟悉的系统或相关学习经历吧。','ethan':'你好，今天想通过具体经历了解你的工程实践。先介绍一个你熟悉的项目或练习吧。','grace':'你好，这轮主要聊经历、沟通与成长。先简单介绍一下你自己和近期经历吧。','marcus':'你好，这轮会结合工程判断和协作展开。先谈谈你最近的学习或项目经历吧。'}
+        opening=openings.get(body.interviewer_id,'你好，这轮会结合岗位能力和实际经历交流。先介绍一下你的相关学习或项目经历吧。') if planning.dialogue_guidance(profile) else '你好，这轮会结合岗位能力和实际经历交流。先介绍一下你的相关学习或项目经历吧。'
+        db.add(Message(id=uid(),interview_id=interview.id,question_id=ids[0],speaker='assistant',text=opening,phase='opening')); db.flush()
         return snapshot(db,interview)
 @app.get('/api/v1/interviews', response_model=list[HistoryOut], tags=['面试'], summary='获取面试历史', description='可按岗位筛选，limit 范围 1–100，offset 从 0 开始。', responses=error_docs(422))
 def history(role_id: str | None=None, limit: int=50, offset: int=0, interviewer_id: str | None=None):
@@ -313,7 +325,8 @@ def preview_interview_knowledge(iid: str,body: AnswerIn):
         saved=db.scalar(select(Message).where(Message.interview_id==iid,Message.request_id==body.request_id))
         if saved and saved.result: return {'items':[],'token':None}
         if interview.status!='active' or interview.pending_request: fail(409,'session_conflict','面试状态已变化')
-        if json.loads(interview.question_ids)[interview.question_index]!=body.question_id: fail(409,'question_conflict','不是当前题目')
+        if current_question_id(interview)!=body.question_id: fail(409,'question_conflict','不是当前题目')
+        if interview.stage in ('opening','closing'): return {'items':[],'token':None}
         q=interview_question(db,interview,body.question_id)
         items=workspace.retrieve(interview.role_id,interview.interviewer_id,q.content+' '+q.points+' '+body.text)
         return {'items':items,'token':rag_approval.issue(iid,body,items) if items else None}
@@ -330,7 +343,7 @@ def answer(iid: str, body: AnswerIn):
             result=json.loads(existing.result); db.rollback(); return result
         if interview.status != 'active': fail(409,'session_completed','面试已结束')
         if interview.pending_request: fail(409,'generation_in_progress','会话正在处理回答')
-        if json.loads(interview.question_ids)[interview.question_index] != body.question_id: fail(409,'question_conflict','不是当前题目')
+        if current_question_id(interview) != body.question_id: fail(409,'question_conflict','不是当前题目')
         q=interview_question(db,interview,body.question_id)
         approved=[]
         if body.knowledge_token:
@@ -343,34 +356,68 @@ def answer(iid: str, body: AnswerIn):
                     fail(409,'transcription_conflict','转写记录与当前问题不匹配')
                 if db.scalar(select(Message).where(Message.transcription_id==body.transcription_id)):
                     fail(409,'transcription_used','该转写已提交')
-            existing=Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='student',text=body.text,request_id=body.request_id,transcription_id=body.transcription_id)
+            existing=Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='student',text=body.text,request_id=body.request_id,transcription_id=body.transcription_id,phase=interview.stage)
             db.add(existing)
         interview.pending_request=body.request_id
         db.commit()
         q=interview_question(db,interview,body.question_id); role=db.get(Role,interview.role_id)
-        evidence=knowledge.search(role.id,q.content+' '+q.points+' '+body.text,include_ids=question_list(q,'knowledge_ids'))+approved
+        evidence=(knowledge.search(role.id,q.content+' '+q.points+' '+body.text,include_ids=question_list(q,'knowledge_ids'))+approved) if interview.stage not in ('opening','closing') else []
         question_text=q.content
-        payload={'interviewer':json.loads(interview.interviewer_snapshot) if interview.interviewer_snapshot else None,'role':role.name,'rubric':rubrics['roles'][role.id], 'question':q.content,'evaluation_points':q.evaluation,'reference_followups':question_list(q,'followups'), 'progress':{'completed_questions':interview.question_index,'followups':interview.followups}, 'conversation':[{'question_id':m.question_id,'speaker':m.speaker,'text':m.text} for m in ordered_messages(db,iid)]}
+        ids=json.loads(interview.question_ids)
+        next_index=interview.question_index if interview.stage=='opening' else interview.question_index+1
+        next_q=interview_question(db,interview,ids[next_index]) if next_index<len(ids) else None
+        payload={'interviewer':json.loads(interview.interviewer_snapshot) if interview.interviewer_snapshot else None,'role':role.name,'rubric':rubrics['roles'][role.id], 'stage':interview.stage or 'discussion','plan':json.loads(interview.plan) if interview.plan else {},'question':q.content,'goal':{'id':q.id,'category':q.category,'points':q.points},'next_goal':{'id':next_q.id,'category':next_q.category,'points':next_q.points,'candidate_question':next_q.content} if next_q else None,'evaluation_points':q.evaluation,'reference_followups':question_list(q,'followups'), 'progress':{'completed_questions':interview.question_index,'followups':interview.followups}, 'conversation':[{'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'phase':m.phase} for m in ordered_messages(db,iid)]}
+        payload['role_strategy']=planning.dialogue_guidance(payload['interviewer'])
+        budget=json.loads(interview.plan).get('max_followups',config.MAX_FOLLOWUPS) if interview.plan else config.MAX_FOLLOWUPS
+        payload['progress']['must_move_on']=interview.stage in ('exploration','discussion') and (interview.followups>=budget or explicitly_unable(body.text))
         db.close()
     try:
-        evidence += online_search.search(role.id, question_text)
+        if interview.stage not in ('opening','closing'): evidence += online_search.search(role.id, question_text)
         payload['knowledge'] = [{k:v for k,v in item.items() if k not in ('root','digest','matched_terms')} for item in evidence]
         advice=llm.generate(prompt('interviewer.md'),payload,Advice)
-        if advice.action=='followup' and not advice.followup.strip(): raise llm.ModelError('模型未提供有效追问')
+        if interview.stage is None and advice.action=='followup' and not advice.followup.strip(): raise llm.ModelError('模型未提供有效追问')
+        if interview.stage is not None and not (advice.question.strip() or advice.followup.strip()): raise llm.ModelError('模型未提供有效回复')
     except llm.ModelError as exc:
         with Session.begin() as db:
             i=get_interview(db,iid); i.pending_request=None
         fail(503,'model_error',str(exc))
     with Session() as db:
         lock_db(db); i=get_interview(db,iid)
-        # 后端控制追问上限和题目推进，模型只提出建议。
-        if advice.action=='followup' and i.followups < (json.loads(i.plan).get('max_followups',config.MAX_FOLLOWUPS) if i.plan else config.MAX_FOLLOWUPS):
-            i.followups+=1
-            db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.followup))
+        # 历史会话保留原有状态机；新会话由后端约束模型提出的交流动作。
+        if i.stage is None:
+            if advice.action=='followup' and i.followups < (json.loads(i.plan).get('max_followups',config.MAX_FOLLOWUPS) if i.plan else config.MAX_FOLLOWUPS):
+                i.followups+=1
+                db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.followup))
+            else:
+                i.question_index+=1; i.followups=0
+                if i.question_index < len(json.loads(i.question_ids)): add_question(db,i)
+                else: i.status='completed'; i.finished_at=now(); db.add(Report(interview_id=iid,status='pending',version=rubrics['version']))
+        elif i.stage=='closing':
+            db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.question.strip() or advice.followup.strip(),phase='closing'))
+            i.stage='evaluation'; i.status='completed'; i.finished_at=now(); db.add(Report(interview_id=iid,status='pending',version=rubrics['version']))
+        elif i.stage=='opening':
+            i.stage='exploration'; i.followups=0
+            first=interview_question(db,i,body.question_id)
+            opening_question=(advice.question.strip() or advice.followup.strip()) if advice.action=='next' else first.content
+            db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=opening_question,phase='exploration'))
         else:
-            i.question_index+=1; i.followups=0
-            if i.question_index < len(json.loads(i.question_ids)): add_question(db,i)
-            else: i.status='completed'; i.finished_at=now(); db.add(Report(interview_id=iid,status='pending',version=rubrics['version']))
+            budget=json.loads(i.plan).get('max_followups',config.MAX_FOLLOWUPS) if i.plan else config.MAX_FOLLOWUPS
+            unable=explicitly_unable(body.text)
+            continue_topic=advice.action in ('followup','clarify','narrow','scenario') and i.followups<budget and not unable
+            if continue_topic:
+                i.followups+=1; i.stage='discussion'
+                db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text=advice.question.strip() or advice.followup.strip(),phase='discussion'))
+            else:
+                i.question_index+=1; i.followups=0
+                if i.question_index < len(json.loads(i.question_ids)):
+                    i.stage='exploration'
+                    qnext=interview_question(db,i,json.loads(i.question_ids)[i.question_index])
+                    # 追问预算耗尽或明确不会时，模型的追问不得冒充下一目标。
+                    text_next=(advice.question.strip() or advice.followup.strip()) if advice.action=='next' else qnext.content
+                    db.add(Message(id=uid(),interview_id=iid,question_id=qnext.id,speaker='assistant',text=text_next or qnext.content,phase='exploration'))
+                else:
+                    i.stage='closing'
+                    db.add(Message(id=uid(),interview_id=iid,question_id=body.question_id,speaker='assistant',text='今天的主要交流先到这里。关于这个岗位或面试，你还有什么想问的吗？如果没有，也可以直接告诉我。',phase='closing'))
         i.pending_request=None; db.flush()
         result=snapshot(db,i)
         saved=db.scalar(select(Message).where(Message.interview_id==iid,Message.request_id==body.request_id)); saved.knowledge=json.dumps(evidence,ensure_ascii=False); db.flush(); result=snapshot(db,i); saved.result=json.dumps(result,ensure_ascii=False)
@@ -381,7 +428,7 @@ def generate_report(iid):
         lock_db(db); i=get_interview(db,iid); report=db.get(Report,iid)
         if report.status=='ready': db.rollback(); return report_view(report)
         if report.status=='generating': fail(409,'generation_in_progress','报告正在生成')
-        msgs=[m for m in ordered_messages(db,iid) if m.speaker=='student']
+        msgs=[m for m in ordered_messages(db,iid) if m.speaker=='student' and m.phase not in ('opening','closing')]
         if not msgs:
             report.status='failed'; report.error='没有学生回答，无法生成评估'; db.commit(); fail(409,'no_answers','没有学生回答，无法生成评估')
         role=db.get(Role,i.role_id)
@@ -391,7 +438,7 @@ def generate_report(iid):
             q=interview_question(db,i,m.question_id)
             for doc in knowledge.search(role.id,q.content+' '+q.points+' '+m.text,2,question_list(q,'knowledge_ids')) + (json.loads(m.knowledge) if m.knowledge else []): evidence_by_id[doc['id']]=doc
         evidence=list(evidence_by_id.values())
-        payload={'interviewer':json.loads(i.interviewer_snapshot) if i.interviewer_snapshot else None,'role':role.name,'rubric':{'role':rubrics['roles'][role.id],'anchors':rubrics['score_anchors']},'knowledge':[doc for doc in evidence if doc.get('source_type')!='user_markdown'],'messages':[{'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text} for m in all_msgs]}
+        payload={'interviewer':json.loads(i.interviewer_snapshot) if i.interviewer_snapshot else None,'role':role.name,'rubric':{'role':rubrics['roles'][role.id],'anchors':rubrics['score_anchors']},'knowledge':[doc for doc in evidence if doc.get('source_type')!='user_markdown'],'messages':[{'id':m.id,'question_id':m.question_id,'speaker':m.speaker,'text':m.text} for m in all_msgs if m.phase not in ('opening','closing')]}
         ids={m.id for m in msgs}; answered={m.question_id for m in msgs}; questions=json.loads(i.question_ids)
         voice_observations=[]
         for m in msgs:
@@ -420,7 +467,9 @@ def finish(iid: str):
     with Session() as db:
         lock_db(db); i=get_interview(db,iid)
         if i.pending_request: fail(409,'generation_in_progress','回答正在处理')
-        if i.status=='active': i.status='completed'; i.finished_at=now()
+        if i.status=='active' and i.stage and not db.scalar(select(Message.id).where(Message.interview_id==iid,Message.speaker=='student',Message.phase.in_(['exploration','discussion'])).limit(1)):
+            fail(409,'no_answers','请先回答至少一个考察问题，再结束面试')
+        if i.status=='active': i.status='completed'; i.finished_at=now(); i.stage='evaluation' if i.stage else None
         if not db.get(Report,iid): db.add(Report(interview_id=iid,status='pending',version=rubrics['version']))
         db.commit()
     return generate_report(iid)
@@ -464,7 +513,7 @@ async def create_transcription(iid: str, question_id: str = Form(..., descriptio
         interview=get_interview(db,iid)
         if interview.status!='active': fail(409,'session_completed','面试已结束')
         if interview.pending_request: fail(409,'generation_in_progress','会话正在处理回答')
-        if json.loads(interview.question_ids)[interview.question_index] != question_id: fail(409,'question_conflict','不是当前题目')
+        if current_question_id(interview) != question_id: fail(409,'question_conflict','不是当前题目')
     try:
         chunks=[]; total=0
         while True:

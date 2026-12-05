@@ -89,3 +89,10 @@
 - `DELETE /settings/api-key` 清除密钥；`POST /settings/voice-test` 临时转写 WAV；`POST /settings/data/export` 导出选中面试记录，`POST /settings/data/clear` 明确确认后先备份再清理。配置读取只返回掩码与状态。
 
 更多操作及限制见 [知识库使用说明](017-knowledge-and-operations.md)。
+
+
+## 018 面试对话阶段
+
+新建面试的 `stage` 为 `opening`，随后经历 `exploration`、`discussion`、`closing`、`evaluation`；历史会话的 `stage` 为 null，沿用旧行为。消息的 `phase` 与 `question_id` 分别记录阶段和关联考察目标；开场与候选人提问沿用关联 ID 以兼容既有协议，但不计完成题数或报告评分证据。`current_question_id` 在 closing 指向最后一个考察目标，以继续复用回答、语音确认与幂等请求；不能将其当作候选人提问属于该题的评分证据。
+
+`POST /interviews/{iid}/answers` 根据当前状态、计划和预算推进；模型输出交流动作与问题，后端对阶段、预算、固定目标顺序及提前结束进行约束。预算用尽或明确表示不会时，如果模型未给出下一目标的转场，回退到该目标的题库问题。专项目标由后端筛选，但生成问题的语义是否严格落在范围内不能由动作字段证明。开场或收束阶段不检索自定义知识。至少回答一个考察问题后才能主动 `finish`；自然收束后进入已完成状态，Web 会调用 `finish` 生成报告，失败可通过既有重试接口处理。

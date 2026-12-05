@@ -32,8 +32,9 @@ class AnswerIn(BaseModel):
     transcription_id: str | None = Field(default=None, min_length=1, max_length=100)
     knowledge_token: str | None = Field(default=None, max_length=50000)
 class Advice(BaseModel):
-    action: Literal['followup','next']
+    action: Literal['followup','clarify','narrow','scenario','next','close','finish']
     followup: str = Field(default='', max_length=1000)
+    question: str = Field(default='', max_length=1000)
 class Dimension(BaseModel):
     score: int = Field(ge=0, le=100, strict=True)
     analysis: str = Field(min_length=1)
@@ -65,6 +66,7 @@ class MessageOut(BaseModel):
     created_at: str
     knowledge: list[dict] = []
     transcription_id: str | None = None
+    phase: str | None = None
 class InterviewOut(BaseModel):
     id: str
     role_id: str
@@ -75,6 +77,7 @@ class InterviewOut(BaseModel):
     interviewer_id: str | None = None
     interviewer_snapshot: dict | None = None
     followups: int
+    stage: str | None = None
     current_question_id: str | None
     messages: list[MessageOut]
 class ReportOut(BaseModel):

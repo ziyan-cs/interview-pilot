@@ -1,5 +1,6 @@
 import threading
 import pytest
+import httpx
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -13,8 +14,26 @@ def fake(prompt, payload, schema):
     return Evaluation.model_validate({**{k:dim for k in ('technical_correctness','depth','logic','relevance','expression')},'strengths':['有尝试'],'technical_errors':[],'knowledge_gaps':[],'improvements':['补充例子'],'learning_tasks':['复习基础']})
 @pytest.fixture
 def client(monkeypatch):
+    # 原有回归用例验证迁移前会话语义；018 的新阶段另有独立端到端测试。
+    class LegacySessionClient(TestClient):
+        def post(self, url, **kwargs):
+            result=super().post(url,**kwargs)
+            if url=='/api/v1/interviews' and result.status_code==201:
+                from app.database import Session
+                from app.models import Interview, Message
+                from app.main import interview_question
+                from sqlalchemy import select
+                iid=result.json()['id']
+                with Session.begin() as db:
+                    session=db.get(Interview,iid)
+                    session.stage=None
+                    first=db.scalar(select(Message).where(Message.interview_id==iid))
+                    first.phase=None
+                    first.text=interview_question(db,session,first.question_id).content
+                return httpx.Response(201,json=super().get('/api/v1/interviews/'+iid).json())
+            return result
     monkeypatch.setattr(llm,'generate',fake)
-    with TestClient(app) as c: yield c
+    with LegacySessionClient(app) as c: yield c
 
 def create(c,role='cpp'):
     r=c.post('/api/v1/interviews',json={'role_id':role}); assert r.status_code==201, r.text

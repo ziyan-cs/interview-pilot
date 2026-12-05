@@ -37,6 +37,7 @@ class Interview(Base):
     question_ids: Mapped[str] = mapped_column(Text)
     question_snapshots: Mapped[str | None] = mapped_column(Text, nullable=True)
     plan: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stage: Mapped[str | None] = mapped_column(String, nullable=True)
     question_index: Mapped[int] = mapped_column(default=0)
     followups: Mapped[int] = mapped_column(default=0)
     pending_request: Mapped[str | None] = mapped_column(nullable=True)
@@ -55,6 +56,7 @@ class Message(Base):
     request_id: Mapped[str | None] = mapped_column(nullable=True)
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
     knowledge: Mapped[str | None] = mapped_column(Text, nullable=True)
+    phase: Mapped[str | None] = mapped_column(String, nullable=True)
     transcription_id: Mapped[str | None] = mapped_column(ForeignKey('transcriptions.id'), unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 class Report(Base):

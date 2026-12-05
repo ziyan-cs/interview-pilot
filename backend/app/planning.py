@@ -15,6 +15,23 @@ ROLE_TERMS = {
     'marcus': ('决策','质量','风险','性能','责任','复盘','取舍'),
 }
 
+ROLE_GUIDANCE = {
+    'alex': '围绕回答涉及的资源、并发或网络，追问一个底层机制或失效边界。',
+    'claire': '从前端实现、浏览器行为或工程实践中选择一个与回答有关的切入点。',
+    'victor': '先明确系统规模或约束，再围绕性能、可靠性或架构取舍提出一个场景问题。',
+    'ethan': '询问候选人在真实项目中本人做过的一项行动、验证或排障，不假设其有相关经历。',
+    'grace': '作为 HR，优先追问具体行为事例、本人行动、沟通协作或职业动机；不要将技术排障细节当作本轮重点。',
+    'marcus': '围绕一个实际选择询问判断依据、风险控制或工程质量影响，避免并列追问。',
+}
+
+def dialogue_guidance(profile):
+    if not profile: return ''
+    builtin={p['id']:p for p in json.loads((config.BACKEND/'data/interviewers.json').read_text(encoding='utf-8'))}
+    default=builtin.get(profile.get('id'))
+    if default and all(profile.get(k)==default.get(k) for k in ('identity','role_id','specialties','style')):
+        return ROLE_GUIDANCE.get(profile['id'],'')
+    return ''
+
 def plan(db, body, profile):
     all_questions=list(db.scalars(select(Question).where(Question.role_id==body.role_id,Question.active==True)))
     all_questions=[q for q in all_questions if not json.loads(getattr(q,'interviewer_ids','[]') or '[]') or (profile and profile['id'] in json.loads(q.interviewer_ids))]

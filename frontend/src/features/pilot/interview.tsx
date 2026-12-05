@@ -243,7 +243,7 @@ export function Interview() {
   }, [session, work])
   useEffect(() => {
     const el = scrollRef.current
-    if (el && nearBottom.current) el.scrollTop = 0
+    if (el && nearBottom.current) el.scrollTop = el.scrollHeight
   }, [session?.messages, busy])
   useLayoutEffect(() => {
     const el = inputRef.current
@@ -432,9 +432,21 @@ export function Interview() {
       )
       setSession(data)
       setWork(emptyWork())
-      nearBottom.current = true
       void loadHistory(0)
-      if (data.status !== 'active') await loadReport(data.id)
+      if (data.status !== 'active') {
+        setBusy('正在生成报告')
+        try {
+          const generated = await request<Report>(
+            `/interviews/${encodeURIComponent(data.id)}/finish`,
+            { method: 'POST' }
+          )
+          setReport(generated)
+          void loadHistory(0)
+        } catch (e) {
+          setError(errorMessage(e))
+          await loadReport(data.id)
+        }
+      }
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -865,76 +877,78 @@ export function Interview() {
                       ref={scrollRef}
                       onScroll={(e) => {
                         const el = e.currentTarget
-                        nearBottom.current = Math.abs(el.scrollTop) < 80
+                        nearBottom.current =
+                          el.scrollHeight - el.scrollTop - el.clientHeight < 80
                       }}
-                      className='chat-flex flex h-40 w-full grow flex-col-reverse justify-start gap-4 overflow-y-auto py-2 pe-4 pb-4'
+                      className='chat-flex flex h-40 w-full grow flex-col justify-start gap-4 overflow-y-auto py-2 pe-4 pb-4'
                     >
-                      {busy && (
-                        <div className='text-center text-xs'>{busy}…</div>
-                      )}
-                      {error && <div role='alert'>{error}</div>}
-                      {[...grouped.entries()]
-                        .reverse()
-                        .map(([day, messages]) => (
-                          <Fragment key={day}>
-                            {[...messages].reverse().map((m) => (
-                              <div
-                                key={m.id}
+                      {[...grouped.entries()].map(([day, messages]) => (
+                        <Fragment key={day}>
+                          <div className='text-center text-xs text-muted-foreground'>
+                            {day}
+                          </div>
+                          {messages.map((m) => (
+                            <div
+                              key={m.id}
+                              className={cn(
+                                'chat-box w-fit min-w-0 px-3 py-2 text-base leading-[1.75] wrap-break-word [&_code]:break-words [&_ol]:list-decimal [&_ol]:ps-5 [&_pre]:max-w-full [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:p-3 [&_pre]:whitespace-pre [&_pre_code]:break-normal [&_ul]:list-disc [&_ul]:ps-5',
+                                m.speaker === 'student'
+                                  ? 'max-w-[75%] self-end rounded-[16px_16px_0_16px] bg-secondary text-secondary-foreground'
+                                  : 'max-w-[80%] self-start rounded-[16px_16px_16px_0] bg-muted/60'
+                              )}
+                            >
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                {m.text}
+                              </ReactMarkdown>
+                              {m.speaker === 'student' &&
+                                !!m.knowledge?.length && (
+                                  <details>
+                                    <summary>知识引用</summary>
+                                    {m.knowledge.map((source) => (
+                                      <p key={source.id}>
+                                        {source.title}{' '}
+                                        {source.source.startsWith(
+                                          'https://'
+                                        ) && (
+                                          <a
+                                            href={source.source}
+                                            target='_blank'
+                                            rel='noreferrer'
+                                          >
+                                            来源
+                                          </a>
+                                        )}
+                                      </p>
+                                    ))}
+                                  </details>
+                                )}
+                              <span
                                 className={cn(
-                                  'chat-box max-w-72 px-3 py-2 wrap-break-word shadow-lg',
-                                  m.speaker === 'student'
-                                    ? 'self-end rounded-[16px_16px_0_16px] bg-primary/90 text-primary-foreground/75'
-                                    : 'self-start rounded-[16px_16px_16px_0] bg-muted'
+                                  'mt-1 block text-xs font-light text-foreground/75 italic',
+                                  m.speaker === 'student' && 'text-end'
                                 )}
                               >
-                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                                  {m.text}
-                                </ReactMarkdown>
-                                {m.speaker === 'student' &&
-                                  !!m.knowledge?.length && (
-                                    <details>
-                                      <summary>知识引用</summary>
-                                      {m.knowledge.map((source) => (
-                                        <p key={source.id}>
-                                          {source.title}{' '}
-                                          {source.source.startsWith(
-                                            'https://'
-                                          ) && (
-                                            <a
-                                              href={source.source}
-                                              target='_blank'
-                                              rel='noreferrer'
-                                            >
-                                              来源
-                                            </a>
-                                          )}
-                                        </p>
-                                      ))}
-                                    </details>
-                                  )}
-                                <span
-                                  className={cn(
-                                    'mt-1 block text-xs font-light text-foreground/75 italic',
-                                    m.speaker === 'student' &&
-                                      'text-end text-primary-foreground/85'
-                                  )}
-                                >
-                                  {m.created_at
-                                    ? new Date(
-                                        m.created_at.endsWith('Z')
-                                          ? m.created_at
-                                          : `${m.created_at}Z`
-                                      ).toLocaleTimeString([], {
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                      })
-                                    : ''}
-                                </span>
-                              </div>
-                            ))}
-                            <div className='text-center text-xs'>{day}</div>
-                          </Fragment>
-                        ))}
+                                {m.created_at
+                                  ? new Date(
+                                      m.created_at.endsWith('Z')
+                                        ? m.created_at
+                                        : `${m.created_at}Z`
+                                    ).toLocaleTimeString([], {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })
+                                  : ''}
+                              </span>
+                            </div>
+                          ))}
+                        </Fragment>
+                      ))}
+                      {busy && (
+                        <div className='text-center text-xs text-muted-foreground'>
+                          {busy}…
+                        </div>
+                      )}
+                      {error && <div role='alert'>{error}</div>}
                     </div>
                   </div>
                 </div>
