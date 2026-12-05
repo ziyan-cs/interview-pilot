@@ -72,6 +72,13 @@ async def lifespan(app):
     from app import settings
     settings.load()
     load_data()
+    from app import workspace
+    # 仅首次初始化项目自带目录，不扫描用户后来选择的外部目录。
+    try:
+        if workspace.root() == workspace.PROJECT_ROOT and not workspace.files(check=False):
+            workspace.build()
+    except ValueError:
+        pass  # 不支持安全目录读取时保留原有明确错误提示。
     # 单进程部署：重启后释放上次中断的生成，已保存的回答仍可重试。
     with Session.begin() as db:
         for item in db.scalars(select(Interview).where(Interview.pending_request != None)):
@@ -309,7 +316,8 @@ def history(role_id: str | None=None, limit: int=50, offset: int=0, interviewer_
         result=[]
         for i in db.scalars(query):
             report=db.get(Report,i.id)
-            first=db.scalar(select(Message).where(Message.interview_id==i.id,Message.speaker=='assistant').order_by(Message.created_at,Message.id).limit(1))
+            first=db.scalar(select(Message).where(Message.interview_id==i.id,Message.speaker=='assistant',Message.phase.in_(['exploration','discussion'])).order_by(Message.created_at,Message.id).limit(1))
+            if not first: first=db.scalar(select(Message).where(Message.interview_id==i.id,Message.speaker=='assistant').order_by(Message.created_at,Message.id).limit(1))
             data=json.loads(report.data) if report and report.status=='ready' and report.data else {}
             result.append({'id':i.id,'role_id':i.role_id,'status':i.status,'created_at':i.created_at.isoformat(),'report_status':report.status if report else None,'mode':json.loads(i.plan).get('mode','full') if i.plan else 'full','complete':i.question_index>=len(json.loads(i.question_ids)),'topic':first.text if first else None,'overall_score':data.get('overall_score'),'interviewer_id':i.interviewer_id,'interviewer_name':json.loads(i.interviewer_snapshot).get('name') if i.interviewer_snapshot else None,'interviewer_avatar':json.loads(i.interviewer_snapshot).get('avatar') if i.interviewer_snapshot else None})
         return result
@@ -547,3 +555,21 @@ from app.workspace_routes import router as workspace_router
 app.include_router(workspace_router)
 from app.settings import router as settings_router
 app.include_router(settings_router)
+
+
+# Release frontend shares the API origin; never turn missing API paths into HTML.
+from fastapi.responses import FileResponse
+from fastapi import HTTPException
+
+@app.get('/{path:path}', include_in_schema=False)
+def frontend_page(path: str):
+    if path == 'api' or path.startswith('api/') or path in ('docs','openapi.json','redoc'):
+        raise HTTPException(404, 'Not Found')
+    base=(config.ROOT/'frontend'/'dist').resolve()
+    candidate=(base/path).resolve()
+    if not candidate.is_relative_to(base): raise HTTPException(404, 'Not Found')
+    if candidate.is_file(): return FileResponse(candidate)
+    if Path(path).suffix: raise HTTPException(404, 'Not Found')
+    index=base/'index.html'
+    if not index.is_file(): raise HTTPException(404, '前端未构建')
+    return FileResponse(index)

@@ -1,185 +1,340 @@
+<div align="center">
+
 # Interview Pilot · 面试领航员
 
-面向 IT 专业学生的本地中文模拟面试与学习辅助工具。选择虚拟面试官及其 C++ 后端或 Web 前端岗位，练习真实题目，通过回答证据、知识片段和岗位评分标准获得复盘建议。项目为本机单用户设计，报告仅供学习参考，不代表招聘结论。
+**面向高校计算机专业学生的 AI 模拟面试与能力提升平台**
 
-## 功能展示
+岗位化训练 · 角色化面试 · 本地知识增强 · 多维评估 · 持续提升
 
-| 练习 | 复盘 | 学习 |
+第十届大学生程序设计竞赛 · AI 编程赛道 · 题目一：AI 模拟面试与能力提升软件
+
+[快速启动](#快速启动) · [功能与亮点](#功能与亮点) · [技术架构](#技术架构) · [赛题对应](#赛题对应) · [验证与协作](#验证与协作) · [文档索引](#文档索引)
+
+</div>
+
+![Interview Pilot：C++ 后端技术面试官与面试工作台](docs/screenshots/interview.webp)
+
+*016 阶段面试工作台实拍，展示人工审定的角色介绍与交互布局；面试官均为虚拟角色。*
+
+## 项目简介
+
+技术面试不仅考查知识掌握程度，还要求候选人能够结合工程场景解释技术决策、展示项目经历并进行清晰表达。学生往往缺少持续的真实感训练，也难以获得及时、具体、可追溯的反馈。
+
+Interview Pilot 将模拟面试、岗位题库、专业知识库、语音识别、结构化评价和成长分析组织为一套本地优先的 Web 应用。学生可以选择 C++ 后端或 Web 前端岗位，使用不同专业角色开展完整面试或专项训练；系统根据真实回答动态追问，在结束后提供回答证据、能力评价、知识缺口及改进建议。
+
+**设计原则：模型负责理解与交流，程序负责规则、数据与流程。** 项目并非仅通过提示词封装大模型聊天接口，而是由后端维护题库、角色适用范围、面试计划、状态机、检索索引、评分规则及历史记录。
+
+| 现实问题 | 产品解决方案 |
+| --- | --- |
+| 缺少针对性面试练习 | 两套岗位能力体系，四类题型，六位专业面试官，完整与专项面试 |
+| 对话机械、难以模拟追问 | 开场、展开、深入、收束、评价阶段，依据回答生成后续问题 |
+| AI 反馈缺乏专业依据 | 本地 Markdown 知识库、检索增强生成（RAG）、可追踪的知识引用 |
+| 表达训练不足 | 本地语音识别、可编辑转写、语速与停顿等可获取的表达统计 |
+| 不知道如何改进 | 多维评价、逐题复盘、知识缺口、学习建议及可比的成长分析 |
+
+## 快速启动
+
+> 发行说明：下方单命令启动方式为 019 发行版目标。当前总报告依据截至 018 的实施与验证记录编写；正式提交前以 [交付说明](docs/submission/delivery.md) 中实际完成的独立发行测试为准。
+
+### 环境要求
+
+| 项目 | 要求 |
+| --- | --- |
+| Python | 3.12（开发与测试使用的版本） |
+| 浏览器 | 支持现代 Web API 的浏览器，语音功能需授权麦克风 |
+| 网络 | 首次安装依赖、下载缺失模型资源及 DeepSeek 请求需要网络 |
+| 模型服务 | 用户自备有效的 DeepSeek API Key，按服务商实际计费 |
+| 语音资源 | 本地 SenseVoice 模型及推理依赖；实际分发方式见交付说明 |
+
+### 运行发行包
+
+解压正式发行包，在项目根目录执行：
+
+```bash
+python start.py
+```
+
+Windows 使用 Python Launcher 时可执行 `py -3.12 start.py`。以启动日志打印的实际访问地址为准，不需要自行猜测端口。
+
+发行模式预构建前端，由 FastAPI 同源提供 Web 页面与业务接口，目标是无需评委安装 Node.js、pnpm 或 uv。首次安装 Python 依赖仍可能需要联网。若发行模式未通过独立目录测试，须以实际交付说明中的可运行方式为准。
+
+### 首次配置与体验
+
+1. 打开应用，在左下角 **Local Workspace → 系统设置 → 模型服务** 中添加 DeepSeek API Key，选择模型并测试连接。
+2. 在 **Knowledge** 中查看内置知识资料；需要扩展时，可导入 Markdown 文件夹或关联经过授权的本地目录。
+3. 在 **Interview** 中选择面试官，设置目标岗位、面试模式及难度，开始文字或语音面试。
+4. 完成面试后，在 **Reports** 查看结构化报告；在 **Growth** 查看可比较的历史能力表现及反复出现的薄弱点。
+
+语音输入为本地录音、识别、预览与主动提交，并非实时语音通话。已有 API Key 只显示固定掩码，不能通过读取配置接口取回明文。
+
+开发模式、资源安装、端口冲突与故障处理：[交付与运行说明](docs/submission/delivery.md)。服务启动后可访问同源 `/docs` 查看 FastAPI 交互式接口文档，业务接口统一使用 `/api/v1`。
+
+## 功能与亮点
+
+### 1. 两个岗位、六位专业面试官
+
+内置 C++ 后端开发工程师和 Web 前端开发工程师两套岗位体系，覆盖技术基础、项目经历深挖、场景分析与行为面试四类考察。
+
+六位面试官不是六套独立的岗位题库，而是不同专业视角。用户选定岗位及面试范围后，由后端校验角色适用性、题型、难度与有效题目，再建立本场考察计划。
+
+| 面试官 | 职业定位 | 核心考察视角 |
 | --- | --- | --- |
-| 岗位题库、文字面试、模型追问 | 五维评分、回答证据、改进建议 | 成长记录、岗位知识检索 |
-| 浏览器录音或 WAV 上传、本地转写、编辑确认 | 报告可追溯引用；声学统计不推断情绪 | 只读 Markdown 索引、待审核片段及本地知识检索 |
+| 陈远 | C++ 后端技术专家 | 语言机制、资源管理、并发、Linux 与网络 |
+| 林清 | Web 前端技术负责人 | JavaScript、TypeScript、React、浏览器与工程化 |
+| 周衡 | 资深系统架构师 | 系统约束、架构取舍、性能及可靠性 |
+| 许程 | 全栈开发工程师 | 项目真实性、个人贡献、问题解决与验证 |
+| 苏宁 | 技术招聘 HR | 行为事例、沟通协作及职业素养 |
+| 沈毅 | 研发部门负责人 | 技术判断、工程质量、风险及综合能力 |
 
-![006 总览原型浅色界面](evidence/verification/006-visual/dashboard-light.png)
+支持自定义虚拟面试官背景与专项方向，并保存会话创建时的角色及题目快照，使后续资源编辑不改写历史。完整面试以覆盖四类考察目标为约束，专项面试按实际题库及角色范围调度；资料不足时明确提示，不静默使用不相关题目。
 
-上图为 **006 阶段的真实浏览器截图**，展示当时的演示数据；007 已接入后端并调整界面，因此该图不代表当前页面或真实用户成绩。当前界面和录音流程尚待用户人工验收。
-
-## 技术架构
+### 2. 自然交流与可控的面试流程
 
 ```mermaid
 flowchart LR
-    Browser[浏览器 / React + Shadcn Admin] -->|HTTP /api/v1| API[FastAPI 后端]
-    API --> DB[(SQLite：会话与报告)]
-    API --> KB[本地岗位题库与知识摘要]
-    API --> ASR[本地 SenseVoice 转写]
-    API -->|回答文本与相关知识片段| LLM[DeepSeek API]
+    A[开场] --> B[经历与能力探索]
+    B --> C[技术讨论与追问]
+    C -->|继续考察| C
+    C -->|满足收束条件| D[候选人提问与结束]
+    D --> E[结构化评估]
 ```
 
-浏览器不持有 API 密钥；语音音频仅由后端临时处理，确认后的文字提交回答后才进入模型流程。回答及报告生成可能产生 DeepSeek 费用。后端同步返回结果，不提供检索或模型调用的逐阶段事件；问题和追问不提前展示可能泄露答案的知识引用。
+Question Bank 提供考察目标、参考问题、追问和评分依据，而非固定对话剧本。DeepSeek 根据候选人回答提出下一轮交流内容，后端控制主问题计划、追问预算、阶段及结束条件。
 
-## 项目目录
+例如，面对“使用线程池提高了性能”的回答，后端技术面试官侧重线程数量与任务队列，项目面试官侧重真实瓶颈、个人行动与验证依据。角色差异由调度配置及提示词共同表达；这是一种设计目标，不意味着每次模型生成都必然满足预期。
+
+### 3. 可维护的题库与可追溯的 RAG
+
+题库和知识库独立维护。Markdown 是内置知识正文及题库交换格式，SQLite 保存运行时题目、索引相关状态与面试记录；用户编辑的题目参与真实调度。
+
+- **Question Bank：** 手动新增、编辑、启停题目，按岗位、题型和难度筛选，支持 Markdown 导入预览、冲突保护及导出。
+- **Knowledge：** 支持文件夹副本导入、本地目录关联、路径修改、授权撤销、文档浏览、全文搜索和增量索引。
+- **检索增强：** 按岗位、面试官、题目及当前回答检索相关段落，记录实际送入模型请求的引用；本地索引不依赖额外的模型调用。
+
+```mermaid
+flowchart LR
+    A[Markdown 资料] --> B[解析与分段]
+    B --> C[本地索引]
+    D[岗位 / 角色 / 当前回答] --> E[检索与范围过滤]
+    C --> E
+    E --> F[授权与片段确认]
+    F --> G[DeepSeek 面试上下文]
+    G --> H[实际引用记录]
+    H --> I[报告溯源]
+```
+
+对于用户导入的自定义知识，系统展示拟发送片段、来源及费用风险，用户确认后才将对应内容发送到模型服务。报告中保留真实引用，并区分仅在面试阶段使用的片段与实际送入报告模型的资料。
+
+### 4. 本地语音识别与多维评价
+
+浏览器采集麦克风音频，经 PCM WAV 转换后交给本地 SenseVoice INT8 模型进行识别。转写结果进入可编辑的回答输入框，由用户主动确认发送，保留转写关联与实际统计。
+
+| 评价维度 | 分析依据 |
+| --- | --- |
+| 技术正确性 | 回答内容、题目考点与专业资料 |
+| 知识深度 | 机制解释、边界条件与工程应用 |
+| 逻辑结构 | 论述的组织、因果关系与推理过程 |
+| 岗位相关性 | 与目标岗位及本次考察目标的匹配程度 |
+| 文字表达 | 实际回答的清楚程度、术语使用及组织方式 |
+| 语音表达 | 可获取的录音时长、语速、停顿等统计 |
+
+系统使用大模型完成语义评价，结合结构化输出、评分标准及真实回答证据生成报告。SenseVoice 原始情感标签与经过验证的情绪、清晰度、自信度量化评价并不等价；后者缺乏可靠证据时标记为不可用，不编造分数。此项是赛题覆盖中的明确限制。
+
+### 5. 从评估反馈到持续提升
+
+报告包含综合评价、能力维度、逐题复盘、优势与不足、技术问题及知识缺口、语音分析、改进建议、学习任务与知识引用。
+
+历史记录用于复盘，并通过同岗位、同专项和同评分版本的可比数据展示能力变化。单次报告仅作为能力基线，提前结束的面试保留报告但不自动纳入完整面试趋势。知识缺口与学习建议可作为下一次专项模拟的准备依据；不在没有复测证据时宣称学生已掌握相关能力。
+
+## 技术架构
+
+### 系统组成
+
+```mermaid
+flowchart TB
+    U[学生 / 评审] --> W[React Web UI]
+    W -->|HTTP / JSON / WAV| A[FastAPI /api/v1]
+    subgraph B[Python 业务服务]
+      A --> P[面试计划与状态机]
+      A --> K[知识库与检索]
+      A --> Q[题库与角色管理]
+      A --> S[语音识别与统计]
+      A --> R[评估与历史分析]
+      P --> K
+      P --> Q
+    end
+    P -->|对话与追问| L[DeepSeek API]
+    R -->|结构化评价| L
+    S --> V[SenseVoice INT8]
+    K --> M[本地 Markdown 与索引]
+    P --> DB[(SQLite)]
+    Q --> DB
+    R --> DB
+    S --> DB
+```
+
+| 层级 | 技术与职责 |
+| --- | --- |
+| 前端 | React、TypeScript、Vite、Shadcn Admin / shadcn/ui；资源管理、面试交流及报告展示 |
+| API | Python 3.12、FastAPI、Pydantic、HTTPX；接口校验、业务编排及模型服务请求 |
+| 持久化 | SQLite、SQLAlchemy、Alembic；面试、角色、题库、报告、配置及数据库迁移 |
+| 知识增强 | Markdown、内容哈希、分段、增量索引及本地词项检索；无需独立向量数据库 |
+| 智能能力 | DeepSeek API 用于对话、追问及报告生成；SenseVoice 用于本地语音识别 |
+| 工程验证 | pytest、TypeScript/Vite 构建、模拟浏览器交互、真实模型抽查与迁移验证 |
+
+### 工程设计与数据安全
+
+- **流程可靠性：** 服务端控制面试状态，保存角色与题目快照；失败请求使用原请求标识重试，避免重复提交。
+- **数据可维护性：** 使用数据库迁移、隔离测试数据库及 SQLite 在线备份；已知迁移缺列问题已在 018 修复并验证。
+- **知识访问边界：** 授权目录只读、限制路径范围与符号链接，撤销授权后停止新的检索；不支持安全目录关联的平台可使用导入副本。
+- **敏感信息：** 模型密钥由后端管理，读取接口不返回明文；自定义知识发送需确认，发行包排除个人数据库、私人知识资料及密钥。
+- **部署边界：** 本地单用户应用，不将无认证的管理接口暴露公网；正式发行默认监听回环地址。
+
+更详细的接口、状态约束及架构决策见 [架构文档](docs/architecture/) 与 [API 参考](docs/architecture/005-api-reference.md)。
+
+## 赛题对应
+
+依据竞赛通知，评审满分 100 分：**功能正确性 80 分、工程质量 10 分、AI 协作 10 分**。以下是需求对应及可核验内容，不是项目自评分；通知未规定各功能的独立分值。
+
+| 赛题要求 | 本项目对应实现 | 评审验证入口 |
+| --- | --- | --- |
+| 至少两类专业岗位及四类题型 | C++ 后端 / Web 前端，分类题库、计划与角色适配 | Question Bank / Interview |
+| 专业知识库、面试考点及回答参考 | Markdown 知识资料、考点及评分依据、导入和索引 | Knowledge / Question Bank |
+| RAG 检索增强 | 真实段落检索、授权确认、模型上下文与引用记录 | Knowledge / Reports |
+| 文字及语音交互 | 多轮文字、本地 ASR、转写确认 | Interview |
+| 智能追问与节奏 | 角色化追问、后端阶段与预算控制 | Interview |
+| 多维内容分析 | 技术正确性、深度、逻辑、岗位相关性及表达评价 | Reports |
+| 情感与表达分析 | 已支持语音统计及原始情感标签；可靠清晰度、自信度等评价仍有限 | Reports / 语音服务 |
+| 结构化报告与提升反馈 | 回答证据、知识缺口、改进建议及学习任务 | Reports |
+| 历史与成长曲线 | 面试历史、可比趋势及能力维度分析 | Growth / 历史面试 |
+| 工程质量与运行说明 | 前后端分层、接口文档、迁移、测试及启动脚本 | 本文 / 测试与交付说明 |
+| AI 协作与人工验证 | Web 统筹记录、Agent 执行记录、人工审查及测试证据 | web-session / agent-session |
+
+完整需求映射及比赛规则摘编见 [需求文档](docs/requirements/)。
+
+### 建议现场演示顺序
+
+| 顺序 | 操作 | 核验重点 |
+| --- | --- | --- |
+| 1 | 启动应用，检查模型与语音服务 | 环境可用、Web 配置与独立部署 |
+| 2 | 对比陈远与林清，选择目标岗位 | 岗位区别、角色与题库匹配 |
+| 3 | 浏览知识文档，执行一次检索 | 本地知识来源、段落定位、检索依据 |
+| 4 | 发起面试，输入一段文字回答，再使用麦克风 | 动态追问、对话节奏与真实语音识别 |
+| 5 | 完成面试，查看报告 | 多维评价、实际回答证据、知识引用与提升建议 |
+| 6 | 查看历史与 Growth | 持久化、复盘及真实可比数据 |
+
+评审可额外新增一条题目或导入一份临时 Markdown，观察其是否真实进入面试调度或检索结果，而不只是出现在管理界面。完整真人面试及现场环境验证以实际演示为准。
+
+## 验证与协作
+
+### 已有验证证据
+
+截至 018 及其数据库兼容性修复记录：
+
+| 验证项目 | 已记录结果 |
+| --- | --- |
+| 后端自动化测试 | 76 项通过（含迁移缺列兼容性回归），使用隔离数据库与模拟模型 |
+| 前端构建 | TypeScript + Vite 构建通过 |
+| 浏览器交互 | 模拟开场、长文本、Markdown、语音转写、重试、滚动及自然结束等交互 |
+| 实际 DeepSeek 抽查 | 013 记录 11 次成功逻辑调用；018 记录 8 次真实请求，用于角色提问差异抽查及复测 |
+| 数据迁移 | 使用 SQLite 在线备份与副本验证；迁移后核对 8 张原表的原有字段及行数 |
+| Linux 启停 | 已验证 uv 与标准 Python 开发启动、代理、端口占用检查及进程回收 |
+
+这些结果来自开发实施记录，不等同于所有场景的独立验收。最终 019 发行包的测试结果、命令及运行环境由实际发行验收记录补充。
+
+[自动化测试源码](tests/) · [验证证据](docs/evidence/verification/) · [017 实施记录](agent-session/017-response.md) · [018 实施记录](agent-session/018-response.md)
+
+### AI 协作方式
+
+本项目采用 **人工决策 → Web AI 统筹 → 本地 Agent 执行 → 人工审定与验证** 的协作方式。开发过程中使用的 AI 与产品实际运行时的 AI 能力明确区分。
+
+| 参与方式 | 工具 | 主要职责 |
+| --- | --- | --- |
+| 人工统筹与验收 | 参赛团队 | 赛题分析、产品定位、页面审查、需求取舍、代码与功能验证、提交负责 |
+| Web AI 统筹 | ChatGPT / GPT | 需求分析、架构讨论、分阶段提示词、UI 审定建议、文档组织与问题分析 |
+| 本地工程执行 | Codex Agent | 文件与代码修改、依赖管理、测试、数据库迁移、构建及发行整理；具体模型标识以真实会话记录为准 |
+| 视觉素材 | GPT 图像生成 | 虚拟面试官头像及职业场景素材，团队负责筛选、裁切、对应关系及使用审定 |
+| 产品模型调用 | DeepSeek API | 面试对话、动态追问、结构化评价与反馈生成 |
+| 本地语音模型 | SenseVoice | 语音转写及可获取的语音模型输出 |
+
+人工参与不仅限于提出需求：团队持续对照上游模板审查实现，要求保留原版视觉体系、纠正重复交互，提出角色化面试、可维护的 Markdown 知识库、Web 目录授权与题库编辑，并明确停止非必要迭代、优先保证比赛交付。协作记录应呈现这些真实的修改过程，而非仅保留最终成功结果。
+
+- [Web 统筹会话（web-session）](web-session/)：需求讨论、设计取舍与人工审定；整理版应注明脱敏、概括及缺失时间，不冒充逐字原文。
+- [Agent 执行会话（agent-session）](agent-session/)：按阶段保存真实提示词、主要回复、实际修改、测试结果与限制；未发生的提示词或回复不补造。
+- [人工修改与验证证据](docs/evidence/)：人工修改说明、测试记录及必要截图。
+
+## 项目结构
 
 ```text
-backend/        FastAPI、模型调用、数据库迁移与题库
-frontend/       Shadcn Admin 前端与上游许可
-knowledge/      Markdown 岗位知识及来源
-questions/      Markdown 内置题库与交换格式
-scripts/        启动脚本、NixOS 音频运行库配置
-docs/           API、架构与设计说明
-sessions/       按编号排序的真实协作记录
-evidence/       历史截图和验证材料
-tests/          后端测试
+interview-pilot/
+├── backend/           # Python API、业务逻辑、数据模型、迁移、依赖
+├── frontend/          # React 源码、静态素材、正式构建产物
+├── resources/         # 应用使用的可维护资源
+│   ├── knowledge/     # Markdown 知识库、来源与知识地图
+│   ├── questions/     # Markdown 题库与导入规范
+│   └── models/        # 本地模型资源与许可证（按发行说明提供）
+├── scripts/           # 开发启动、构建、验证与打包脚本
+├── tests/             # 后端自动化测试与测试资料
+├── docs/              # 需求、架构、交付说明、素材来源与验证证据
+├── web-session/       # Web AI 统筹及人工审定记录
+├── agent-session/     # 本地 Agent 分阶段开发记录
+├── start.py           # 发行版统一启动入口
+├── README.md          # 本项目总报告及评审入口
+├── AGENTS.md          # 工程协作与开发约束
+├── LICENSE            # 项目自有代码许可证
+├── .env.example       # 无真实密钥的配置示例
+├── .python-version    # 开发使用的 Python 版本
+└── .gitignore
 ```
 
-## 环境与首次安装
+运行数据库、实际密钥、备份、用户导入副本、索引及缓存属于本机运行数据，不属于源码交付内容。拟统一归入被忽略的 `runtime/`；虚拟环境 `.venv/` 与构建工具缓存也不提交。
 
-- Linux：Python **3.12**、Node.js **24**、Corepack、pnpm（由 Corepack 按前端配置启用）；uv 方式还需要 `uv`。本机 NixOS 已验证一键启动；Windows PowerShell 脚本未实测。
-- 后端首次启动会迁移并初始化 SQLite（默认根目录 `interview.db`）；启动器不自动安装依赖。 012 新增角色快照迁移，升级前请备份数据库；已运行的旧服务需重启后才会生效。不要把数据库、`.env`、个人笔记原件或模型权重提交到 Git。
+## 文档索引
 
-在项目根目录选择一种后端依赖安装方式：
+| 材料 | 阅读入口 |
+| --- | --- |
+| 项目概要、技术亮点、运行与评审说明 | 本 README |
+| 赛题要求与需求对应 | [docs/requirements/](docs/requirements/) |
+| 详细方案与架构设计 | [docs/architecture/](docs/architecture/) |
+| API 接口参考 | [005-api-reference.md](docs/architecture/005-api-reference.md) |
+| 发行、启动与故障处理 | [delivery.md](docs/submission/delivery.md) |
+| 知识库及题库原始资料 | [Knowledge](resources/knowledge/) · [Question Bank](resources/questions/) |
+| 产品界面与测试证据 | [界面截图](docs/screenshots/) · [验证记录](docs/evidence/verification/) |
+| 开源项目与素材来源 | [素材及许可证记录](docs/assets/) · [前端上游说明](frontend/UPSTREAM.md) |
+| Web AI 统筹 / Agent 执行 | [web-session](web-session/) · [agent-session](agent-session/) |
+| 竞赛提交清单、PPT 与演示视频 | [提交材料目录](docs/submission/) |
 
-```bash
-# uv：依赖锁定在 backend/uv.lock
-uv sync --project backend
+竞赛还要求独立提交项目简介 PPT、演示视频、详细方案和本地知识库资料。本 README 兼作项目概要与总报告，不能替代赛题要求的独立材料；PPT、视频及最终发行包按实际交付清单核对。
 
-# 或标准 Python / pip（Linux）
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r backend/requirements.txt
-```
+## 已知限制
 
-Windows PowerShell 的标准 Python 安装：
+- 模型提问的自然程度、角色稳定性、实际题型语义覆盖和评分可靠性尚未经过充分真人样本验证，少量真实模型抽查及模拟测试不能替代该项验证。
+- 已实现语音识别及部分表达统计，但完整情感分析、清晰度、自信度的可靠量化尚未达标。
+- 现有核心岗位限定为 C++ 后端与 Web 前端；系统设计、项目实践、行为及工程管理知识覆盖仍有限，不将它们宣传为独立完整的第三至第六套岗位体系。
+- 当前语音为本地听写，不提供实时双向语音通话。超长面试存在上下文预算限制。
+- Windows 目录关联、语音识别及最终发行包尚需按实际环境验证。首次安装与 DeepSeek 调用可能需要网络，模型服务费用由使用者承担。
+- 头像和场景为虚拟人物素材，原始素材压缩包未附完整来源与许可说明；最终分发范围需遵照素材来源记录。
 
-```powershell
-py -3.12 -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r backend/requirements.txt
-```
+## 开源与致谢
 
-两种后端方式共用前端依赖：
+项目自有代码采用 [MIT License](LICENSE)（正式发行时附上完整许可文本）。第三方代码、模型、字体与图像各自适用原有许可证或使用条款，不自动纳入项目 MIT 授权。
 
-```bash
-cd frontend
-corepack pnpm install --frozen-lockfile
-cd ..
-```
+| 项目 / 来源 | 使用方式 |
+| --- | --- |
+| [Shadcn Admin](https://github.com/satnaing/shadcn-admin) | 前端模板，固定上游版本 `0b401cae16ef309cf79a1fe1638f46c4778f06fa`，保留 MIT 许可证及上游声明 |
+| [shadcn/ui](https://ui.shadcn.com/) | 组件与视觉体系 |
+| [FastAPI](https://fastapi.tiangolo.com/) · [React](https://react.dev/) | 后端接口框架与前端基础框架 |
+| [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) | 本地语音模型；具体 INT8 发行资源依其附带许可证 |
+| [DeepSeek](https://platform.deepseek.com/) | 在线语言模型服务，依据 API 服务条款使用 |
+| [cppreference](https://en.cppreference.com/) · [MDN](https://developer.mozilla.org/) | 部分知识资料的参考来源，逐条保留实际引用与相应许可信息 |
+| GPT 图像生成 | 虚拟角色头像与职业场景，素材选择及整理由团队完成 |
 
-`backend/requirements.txt` 从 uv 锁文件导出；依赖更新后执行 `uv export --project backend --frozen --format requirements-txt --no-hashes --all-groups --no-emit-project -o backend/requirements.txt`。Windows 安装与激活命令尚未实测。
+知识组织参考 Markdown 知识地图、稳定知识 ID、正文与索引分离的实践，不复制团队成员的私人学习笔记。第三方完整许可及素材核验见 [素材来源记录](docs/assets/) 和 [前端上游说明](frontend/UPSTREAM.md)。
 
-### 配置 DeepSeek
+---
 
-可在左下角「Local Workspace → 系统设置」输入密钥并选择模型，保存后立即生效。密钥保存在仅本机可读的 `.env.runtime`，不会通过读取接口返回；备份和密钥文件均已被 Git 忽略。也可将 `.env.example` 复制为根目录 `.env`，填写个人配置（不要提交或公开）：
+<div align="center">
 
-```dotenv
-DEEPSEEK_API_KEY=你的密钥
-DEEPSEEK_BASE_URL=https://api.deepseek.com
-DEEPSEEK_MODEL=deepseek-flash
-```
+**Interview Pilot** · 让每一次模拟面试都成为下一次准备的依据。
 
-模型名按账户实际支持情况调整。没有 `.env` 或密钥也能启动并打开系统设置；设置中保存的值在后端启动时覆盖 `.env` 和环境变量。连接测试由用户主动确认并可能产生费用。回答和生成报告会向 DeepSeek 发送回答文本及整理后的相关知识片段。
-
-### 联网检索（可选）
-
-默认仅使用本地知识库。设置 `ONLINE_SEARCH_ENABLED=true` 后，后端优先使用 Mozilla 网站的搜索接口检索 Web 官方文档，其他情况使用 Stack Exchange 公开接口检索 Stack Overflow 补充资料；均不需要注册密钥；仅发送题库问题及岗位标签，不发送学生回答或 DeepSeek 密钥。第三方可能记录访问 IP，且接口受配额和限流约束，免费政策可能改变。每个服务超时 3 秒，Web 官方检索失败时再尝试社区，最终失败自动回退本地资料。社区标题与链接不是官方结论，联网资料和学生回答均按不可信数据处理。具体边界见 [009 上下文与检索](docs/architecture/009-context-and-search.md)。
-
-### 语音模型（可选）
-
-文字面试不需要语音模型。语音功能使用本地 [SenseVoiceSmall INT8 模型](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17)，受 [FunASR 模型许可 1.1](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE) 约束；推理使用 Apache-2.0 的 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)。下载 [model.int8.onnx](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx) 和 [tokens.txt](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt) 至 `.models/sensevoice/`，或在 `.env` 配置 `ASR_MODEL_DIR`。文件 SHA-256 分别为 `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51` 和 `f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`。
-
-### 知识工作台
-
-Knowledge 保留项目岗位知识检索，并支持只读浏览 Markdown。默认访问项目 `knowledge/`；若要使用其他本地目录，可在系统设置中确认授权，再在知识库选择该目录或其子目录；也可继续使用 `.env` 的 `KNOWLEDGE_ALLOWED_ROOT`。撤销所选目录授权时会回退到项目目录。首次点击 **Build Index**，可查看实际扫描、变化和失败数量；索引按文件哈希增量更新。搜索支持文件名和内容关键词，结果可定位原文，文件可在新标签页阅读。
-
-选择片段后进入待审核列表。模型整理之前会显示拟发送的文件、具体文字及费用提示，必须主动确认；每次只发送所选片段及相对路径，结果按文件哈希缓存。模型或网络不可用不影响本地浏览和搜索。原始文件只读；索引、关键词、选中片段和模型结果保存在 Git 忽略的 `.knowledge-index/`，可能含个人信息，请自行管理。关联目录的安全读取依赖 `O_NOFOLLOW` 和目录文件描述符；不支持时拒绝直接关联读取，可改用 Web 文件夹导入副本。Windows 未验证。导入会复制文件到被 Git 忽略的 `knowledge/imports/` 和 `.knowledge-index/`，移除来源不会删除这些副本。
-
-## 一键启动
-
-依赖准备完成后，在任意目录执行项目脚本。脚本检查环境、依赖和端口，统一启动前后端、等待就绪并尝试打开浏览器；在运行脚本的终端按 **Ctrl+C** 同时停止服务。Linux 下控制脚本收到 SIGTERM、终端挂断或其中一个服务意外退出时，也会清理本次启动的进程组；未响应的进程会被强制结束。系统无法捕获 SIGKILL 或机器突然断电，不能保证这些情况下执行清理。端口被占用时脚本会退出，不停止其他进程。Windows PowerShell 的进程清理尚未实测。
-
-```bash
-# Linux / NixOS：在项目根目录执行
-./scripts/start-uv.sh
-# 或
-./scripts/start-python.sh
-```
-
-```powershell
-# Windows PowerShell（脚本尚未实测）
-.\scripts\start-uv.ps1
-# 或
-.\scripts\start-python.ps1
-```
-
-默认前端地址为 `http://127.0.0.1:5173/`，后端 API 文档为 `http://127.0.0.1:8000/docs`。如端口占用，可设置 `INTERVIEW_BACKEND_PORT`、`INTERVIEW_FRONTEND_PORT`，脚本会同步设置开发代理；例如 Linux：
-
-```bash
-INTERVIEW_BACKEND_PORT=18080 INTERVIEW_FRONTEND_PORT=18081 ./scripts/start-uv.sh
-```
-
-PowerShell 中可先设置 `$env:INTERVIEW_BACKEND_PORT = '18080'` 和 `$env:INTERVIEW_FRONTEND_PORT = '18081'`。设置 `INTERVIEW_NO_BROWSER=1` 可不自动打开浏览器；自动打开失败时访问脚本打印的地址。NixOS 脚本自动查找 `libstdc++` 和 `zlib`，缺失时需先安装运行库。 启动时会自动执行数据库迁移；升级前请备份数据库。兼容迁移会补齐部分旧数据库缺失的题库字段，保留原有记录。若启动失败，请查看终端中后端输出的具体异常。
-
-### 手动启动
-
-```bash
-# NixOS 运行语音依赖前执行；其他 Linux 一般不需要
-source scripts/nixos-audio-libs.sh
-uv run --project backend uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
-# 或先激活根目录 .venv，再执行：
-python -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port 8000
-```
-
-另开终端执行 `cd frontend && corepack pnpm dev --host 127.0.0.1`。Vite 默认将 `/api/v1` 代理至 8000；手动改变后端端口时，启动 Vite 前同样设置 `INTERVIEW_BACKEND_PORT`。生产环境默认访问同源 API；构建前可用 `VITE_API_BASE_URL` 指定后端，跨域部署需自行配置服务端跨域策略。
-
-## 当前功能状态
-
-018 在 017 的知识与题库基础上增加自然交流阶段：开场、考察、讨论、候选人提问和报告。模型根据实际回答组织问题，后端控制考察目标、预算和进度；题库不再是新会话逐字照读的脚本。题库修改只影响新面试；旧面试仅冻结迁移时可见题目，无法还原更早版本。升级前先备份。参见 [知识库与操作说明](docs/architecture/017-knowledge-and-operations.md) 和 [需求对应表](docs/architecture/015-requirements.md)。视觉和真实模型评价效果仍待人工验收。
-
-侧栏左上显示 Interview Pilot 品牌及图标；左下 Local Workspace 菜单提供系统设置、服务状态、使用指南和关于项目。业务页面内容靠左并使用可用宽度，Interview 联系人列表采用紧凑布局，仅显示头像和职业定位；业务页面左上主标题统一使用英文；统计卡片的口径可悬停标题查看。页面视觉效果以人工验收为准。
-
-## 使用流程与 API
-
-1. 打开 Interview，选择虚拟面试官并开始面试；联系人默认依次为陈远、林清、周衡、许程、苏宁、沈毅，公司及经历均为虚构设定。点击对话顶部的面试官信息可在弹窗查看专业资料和角色设计，未开始面试时场景旁展示该角色的专项、考察重点、面试方式和职业经历；设计方向及追问示例不代表当前题库或模型已经覆盖；联系人入口支持创建、编辑和删除角色，删除前会确认，历史面试及其角色快照保留，被删除的预置角色不会在重启时自动恢复。每场面试固定保存当时的角色资料；“清空当前对话并重新开始”保留原会话历史。回答支持 Markdown 和代码。提交回答会发起真实模型调用。
-2. 如需语音，可在输入栏录音，收束阶段也可使用。确认录音后才转写，结果追加到已有草稿；检查或编辑后主动发送，才提交回答。转写期间若面试状态变化，需重新录制。录音需要安全上下文与麦克风权限。后端 WAV 转写接口仍保留，支持 16 位 PCM、单/双声道、16/22.05/24/44.1/48 kHz、0.5–120 秒及 24 MiB 内的音频。
-3. 开场介绍不计入题数；完成考察后，面试官邀请提问，回答后自动生成报告。也可在至少回答一个考察问题后主动结束。在报告查看维度、回答证据、改进建议和知识引用。失败的回答须以原请求 ID 和完全相同的内容重试；前端保留重试快照。
-4. 在成长中心查看已生成的报告趋势，在知识库按岗位检索来源。不同岗位、专项或评分标准版本不宜直接比较。
-
-浏览器按面试保存草稿、转写关联及待重试请求至当前标签的 sessionStorage，关闭标签后可能丢失。发送使用 Enter，Shift+Enter 换行；中文输入法选词时不发送。[API 对接说明](docs/architecture/005-api-reference.md) 包含接口、请求示例和重试规则；启动后可通过 `/docs` 查看可交互的 OpenAPI 文档。[AI 上下文与检索](docs/architecture/009-context-and-search.md) 说明提示词、证据校验和信任边界。
-
-## 验证与限制
-
-- 018：隔离数据验证新旧流程、语音和知识授权；使用同一合成回答对六个角色进行真实模型抽查，并对 HR 和主管复测。截图与结果见 [018 验证材料](evidence/verification/018/) 和 [开发记录](sessions/018-response.md)。角色区别有所体现，但存在并列追问、话题转移等问题，不能据此保证完整对话质量；视觉和完整真实面试仍需人工验收。
-
-- 012：面试官角色、快照、语音和报告使用模拟模型完成测试；原头像素材历史记录见 [012 素材记录](docs/assets/012-avatar-provenance.md)；现使用用户随后提供的头像及场景图，见 [素材对应记录](docs/assets/018-material-provenance.md)。真实录音及视觉效果仍待用户验收。
-- 面试官资料：六位角色及上下文注入、重复初始化和删除保留历史已验证；11 次真实模型抽查显示周衡、许程的追问仍偏技术基础，角色差异尚不稳定，见[验证记录](evidence/verification/013-role-live.md)。本轮未新增付费调用，后续提示词调整的实际效果未验证。视觉和完整真实面试待人工验收。
-- 017：内置 Markdown 和经用户逐条确认的自定义片段可参与面试；报告保留实际引用。自定义片段不会未经再次确认发送给报告模型。具体验证和限制见 [017 开发记录](sessions/017-response.md)。
-- 011：针对性后端、统计和模拟浏览器交互测试通过；知识索引测试使用临时文件及模拟模型。Interview 在三个窗口尺寸下数值对照上游，尚未完成用户视觉验收。
-- 010：`corepack pnpm build` 通过；使用模拟 API 和音频的无截图浏览器测试验证新建面试、录音取消及确认、草稿保留、输入法、换行、失败重试、会话切换和刷新恢复。真人录音、实际后端联调和视觉效果由用户验收。
-- 009：离线针对性测试覆盖上下文保存、知识引用遮蔽、联网失败回退和六类回答的传递；用通用关键词各一次确认 Stack Exchange 和 Mozilla 搜索接口可访问；未调用真实模型，无法断言实际追问与评分质量。上下文超过 100,000 UTF-8 字节会明确失败并保留记录；当前超长会话无法无损分段生成报告。
-- 008：在 NixOS 上使用独立端口及临时数据库验证 uv 和标准 Python 一键启动、前后端 HTTP 就绪、开发代理、端口占用和 Ctrl+C 清理；不调用付费模型。Windows 脚本、自动打开实际浏览器及完整产品交互未实测。
-- 007：`corepack pnpm build`（TypeScript + Vite）通过；前端与真实后端的完整交互、浏览器录音及当前视觉效果尚待人工验收。
-- 本地单用户、单进程，未实现认证、可靠任务队列或多进程恢复；不要直接暴露到公网。题库和知识摘要需要人工审核；检索得分不是置信度。报告检查证据 ID，不保证结论的语义或技术正确性。
-- 情绪原始标签未经校准，情绪、清晰度、自信度均不可可靠评估；不同口音、噪声与设备仍需验收。[语音基准](evidence/verification/004-voice-benchmark.md) 与 [情绪标签试验](evidence/verification/005-emotion-validation.md) 给出历史证据。
-- 后端测试命令：`uv run --project backend python -m pytest -q`；pip 环境可在激活后执行 `python -m pytest -q`。015 当前阶段使用隔离数据库完成 51 项后端测试。
-
-## 协作记录与资料
-
-[010 核心交互方案与实施记录](sessions/010-response.md) 包含确认前方案、实施内容及实际验证。
-
-`sessions/` 按文件名排序阅读：`000-context.md` 是共同背景；`NNN-prompt.md` 是用户实际提供的要求，`NNN-response.md` 是对应回复，`NNN-z-序号-描述` 是补充材料；并非每轮都有 prompt。文字面试与知识库的衔接见 [002 开发记录](sessions/002-z-01-development.md) 和 [003 开发记录](sessions/003-z-01-development.md)。
-
-历史问答保留当时的路径：`001-backend-text-mvp.md`、`002-backend-text-mvp.md` 对应现 [002 原始开发记录](sessions/002-z-02-backend-text-mvp.md)；`002-development.md`、`003-development.md` 对应上述阶段记录，`003-real-api-evidence.json` 对应 [003 调用证据](sessions/003-z-02-real-api-evidence.json)。历史提到的 `sessions/README.md` 已移除，可通过 Git 历史查看。
-
-[008 交付与验证记录](docs/008-delivery.md) 汇总需求入口和启动设计；[011 开发记录](sessions/011-response.md) 包含原版页面适配、知识工作台与验证情况；[012 开发记录](sessions/012-response.md) 记录角色快照和数据保留；`docs/architecture/` 保存 API、设计建议和模型交互审查；`evidence/verification/` 保留历史截图及验证材料。`knowledge/` 中 `obsidian_summary` 是整理摘要，`source` 为相对原笔记根目录的路径；运行时不读取或修改笔记原件。
-
-## 开源组件与来源
-
-前端基于 [Shadcn Admin](https://github.com/satnaing/shadcn-admin)，上游 commit、许可证及修改范围见 [frontend/UPSTREAM.md](frontend/UPSTREAM.md) 和 [MIT 许可证](frontend/LICENSE)。使用 React、Vite、TanStack Router、Tailwind CSS、Radix UI 和 Recharts 等组件，具体版本见 `frontend/package.json` 和锁文件。后端依赖版本见 `backend/pyproject.toml`、`backend/uv.lock`；语音模型与推理许可见上文。各依赖和模型分别遵循其自身许可证。当前用户提供的头像与场景图作者、来源和许可证尚未确认，详情见 [素材对应记录](docs/assets/018-material-provenance.md)。
+</div>

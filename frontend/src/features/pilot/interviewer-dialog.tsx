@@ -8,6 +8,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { type Interviewer, json, request } from './api'
 
@@ -71,14 +78,14 @@ export function InterviewerDialog({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='max-h-[90vh] overflow-y-auto'>
+      <DialogContent className='max-h-[90vh] overflow-y-auto sm:max-w-2xl'>
         <DialogHeader>
           <DialogTitle>{profile ? '编辑面试官' : '新建面试官'}</DialogTitle>
           <DialogDescription>
             虚拟面试官；岗位题库仅支持 C++ 后端和 Web 前端。
           </DialogDescription>
         </DialogHeader>
-        <div className='grid gap-3'>
+        <div className='grid gap-3 sm:grid-cols-2'>
           {(
             [
               ['name', '姓名'],
@@ -100,32 +107,38 @@ export function InterviewerDialog({
           ))}
           <label className='grid gap-1 text-sm'>
             目标岗位
-            <select
-              aria-label='目标岗位'
-              className='h-9 rounded-md border bg-background px-3'
+            <Select
               value={fields.role_id}
-              onChange={(e) => set('role_id', e.target.value)}
+              onValueChange={(value) => set('role_id', value)}
             >
-              <option value='cpp'>C++ 后端</option>
-              <option value='web'>Web 前端</option>
-            </select>
+              <SelectTrigger aria-label='目标岗位'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value='cpp'>C++ 后端</SelectItem>
+                <SelectItem value='web'>Web 前端</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
           <label className='grid gap-1 text-sm'>
             头像
-            <select
-              aria-label='头像'
-              className='h-9 rounded-md border bg-background px-3'
+            <Select
               value={fields.avatar}
-              onChange={(e) => set('avatar', e.target.value)}
+              onValueChange={(value) => set('avatar', value)}
             >
-              {avatars.map((a, i) => (
-                <option key={a} value={`/avatars/interviewers/${a}.png`}>
-                  {avatarNames[i]}头像
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label='头像'>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {avatars.map((a, i) => (
+                  <SelectItem key={a} value={`/avatars/interviewers/${a}.png`}>
+                    {avatarNames[i]}头像
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
-          <label className='grid gap-1 text-sm'>
+          <label className='grid gap-1 text-sm sm:col-span-2'>
             职业背景与技术经历
             <Textarea
               aria-label='职业背景与技术经历'

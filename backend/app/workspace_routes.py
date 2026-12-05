@@ -6,7 +6,11 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from app import workspace, llm
-from app.main import prompt
+
+def prompt(name):
+    # 延迟导入，允许知识工作台被独立加载和测试。
+    from app.main import prompt as load_prompt
+    return load_prompt(name)
 
 router=APIRouter(prefix='/api/v1/workspace',tags=['知识工作台'])
 index_lock=threading.Lock()

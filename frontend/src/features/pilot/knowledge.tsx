@@ -469,7 +469,7 @@ export function Knowledge() {
             <PageTitle>Knowledge</PageTitle>
           </div>
           <Button onClick={() => void build()} disabled={!!busy}>
-            Build Index / 建立索引
+            建立索引
           </Button>
         </div>
         <Tabs defaultValue='explorer'>
@@ -865,41 +865,41 @@ export function Knowledge() {
                     </details>
                   </div>
                 )}
-                <div className='rounded border p-4'>
-                  <h2 className='font-semibold'>待审核资料</h2>
-                  <p className='text-xs text-muted-foreground'>
-                    模型只接收明确确认的单个片段，可能产生费用。
-                  </p>
-                  {review.map((r) => (
-                    <details className='mt-3 text-sm' key={r.id}>
-                      <summary>
-                        {r.path} · 第 {r.line} 行 {r.summary ? '· 已整理' : ''}
-                      </summary>
-                      <p className='whitespace-pre-wrap'>{r.excerpt}</p>
-                      {r.error && (
-                        <p className='text-destructive'>上次失败：{r.error}</p>
-                      )}
-                      {r.summary && (
-                        <pre className='overflow-auto whitespace-pre-wrap'>
-                          {JSON.stringify(JSON.parse(r.summary), null, 2)}
-                        </pre>
-                      )}
-                      <Button
-                        size='sm'
-                        variant='outline'
-                        disabled={!!busy}
-                        onClick={() => void digest(r)}
-                      >
-                        {r.summary ? '查看缓存结果' : '整理此片段'}
-                      </Button>
-                    </details>
-                  ))}
-                  {!review.length && (
-                    <p className='mt-2 text-sm text-muted-foreground'>
-                      选择原文段落加入。
+                {!!review.length && (
+                  <div className='rounded border p-4'>
+                    <h2 className='font-semibold'>待审核资料</h2>
+                    <p className='text-xs text-muted-foreground'>
+                      模型只接收明确确认的单个片段，可能产生费用。
                     </p>
-                  )}
-                </div>
+                    {review.map((r) => (
+                      <details className='mt-3 text-sm' key={r.id}>
+                        <summary>
+                          {r.path} · 第 {r.line} 行{' '}
+                          {r.summary ? '· 已整理' : ''}
+                        </summary>
+                        <p className='whitespace-pre-wrap'>{r.excerpt}</p>
+                        {r.error && (
+                          <p className='text-destructive'>
+                            上次失败：{r.error}
+                          </p>
+                        )}
+                        {r.summary && (
+                          <pre className='overflow-auto whitespace-pre-wrap'>
+                            {JSON.stringify(JSON.parse(r.summary), null, 2)}
+                          </pre>
+                        )}
+                        <Button
+                          size='sm'
+                          variant='outline'
+                          disabled={!!busy}
+                          onClick={() => void digest(r)}
+                        >
+                          {r.summary ? '查看缓存结果' : '整理此片段'}
+                        </Button>
+                      </details>
+                    ))}
+                  </div>
+                )}
               </section>
             </div>
           </TabsContent>

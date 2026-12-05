@@ -60,11 +60,21 @@ export function ReportsTable({
       filterFn: (row, id, value: string[]) => value.includes(row.getValue(id)),
     },
     {
+      id: 'mode',
+      accessorFn: (row) => (row.mode === 'special' ? '专项面试' : '完整面试'),
+      header: '面试类型',
+    },
+    {
       accessorKey: 'created_at',
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title='日期' />
       ),
-      cell: ({ row }) => row.original.created_at.slice(0, 10),
+      cell: ({ row }) =>
+        new Date(
+          row.original.created_at.endsWith('Z')
+            ? row.original.created_at
+            : row.original.created_at + 'Z'
+        ).toLocaleString(),
     },
     {
       accessorKey: 'overall_score',
@@ -75,7 +85,12 @@ export function ReportsTable({
     },
     {
       id: 'completion',
-      accessorFn: (row) => (row.complete ? '完整面试' : '提前结束'),
+      accessorFn: (row) =>
+        row.status === 'active'
+          ? '进行中'
+          : row.complete
+            ? '已完成'
+            : '提前结束',
       header: '完成情况',
       filterFn: (row, id, value: string[]) => value.includes(row.getValue(id)),
     },
@@ -161,7 +176,7 @@ export function ReportsTable({
           {
             columnId: 'completion',
             title: '完成情况',
-            options: ['完整面试', '提前结束'].map((value) => ({
+            options: ['进行中', '已完成', '提前结束'].map((value) => ({
               label: value,
               value,
             })),
@@ -203,7 +218,7 @@ export function ReportsTable({
                   colSpan={columns.length}
                   className='h-24 text-center'
                 >
-                  No results.
+                  暂无记录
                 </TableCell>
               </TableRow>
             )}

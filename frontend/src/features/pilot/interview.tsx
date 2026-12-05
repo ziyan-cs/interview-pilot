@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   Edit,
   History as HistoryIcon,
-  Plus,
-  MoreVertical,
   Search as SearchIcon,
   Send,
   Mic,
@@ -27,8 +25,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -89,73 +85,6 @@ const workKey = (id: string) => `pilot-work-v1:${id}`
 const emptyWork = (): Work => ({ draft: '', question: null, pending: null })
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : '操作失败，请重试。'
-function ProfileDetails({
-  profile,
-}: {
-  profile: Omit<Interviewer, 'builtin'> | Interviewer | undefined | null
-}) {
-  if (!profile) return null
-  const design = interviewerDesign(profile)
-  return (
-    <div className='space-y-4 text-sm'>
-      <div className='flex items-center gap-3'>
-        <Avatar className='size-14'>
-          <AvatarImage src={profile.avatar} alt={profile.name} />
-          <AvatarFallback>{profile.name.slice(0, 1)}</AvatarFallback>
-        </Avatar>
-        <div>
-          <p className='font-medium'>{profile.name}</p>
-          <p className='text-muted-foreground'>{profile.identity}</p>
-        </div>
-      </div>
-      <dl className='grid grid-cols-2 gap-3'>
-        {[
-          ['目标岗位', profile.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'],
-          ['专项方向', profile.specialties],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <dt className='font-medium'>{label}</dt>
-            <dd className='break-words'>{value || '未设置'}</dd>
-          </div>
-        ))}
-      </dl>
-      {design && (
-        <div className='space-y-3 border-t pt-4'>
-          <div>
-            <h3 className='font-medium'>面试环节</h3>
-            <p className='mt-1'>{design.round}</p>
-          </div>
-          <div>
-            <h3 className='font-medium'>考察重点</h3>
-            <ul className='mt-1 list-inside list-disc space-y-1'>
-              {design.focus.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h3 className='font-medium'>追问示例</h3>
-            <p className='mt-1'>{design.followup}</p>
-          </div>
-          <p className='text-muted-foreground'>
-            以上为角色设计方向，实际提问取决于现有面试流程。
-          </p>
-        </div>
-      )}
-      <div>
-        <h3 className='font-medium'>Professional Background</h3>
-        <p className='mt-1 whitespace-pre-wrap'>
-          {profile.background || '未设置'}
-        </p>
-      </div>
-      <div>
-        <h3 className='font-medium'>Interview Approach</h3>
-        <p className='mt-1 whitespace-pre-wrap'>{profile.style || '未设置'}</p>
-      </div>
-    </div>
-  )
-}
-
 function loadWork(id: string): Work {
   try {
     const stored = sessionStorage.getItem(workKey(id))
@@ -193,7 +122,6 @@ export function Interview() {
   const [profileEditor, setProfileEditor] = useState<'create' | 'edit' | null>(
     null
   )
-  const [profileExpanded, setProfileExpanded] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [knowledgeApproval, setKnowledgeApproval] = useState<
     (KnowledgePreview & { pending: Pending }) | null
@@ -213,6 +141,9 @@ export function Interview() {
   const [planMode, setPlanMode] = useState<'full' | 'special'>('full')
   const [planFocus, setPlanFocus] = useState('')
   const [planDifficulty, setPlanDifficulty] = useState('any')
+  const [availableDifficulties, setAvailableDifficulties] = useState<string[]>(
+    []
+  )
   const [planCount, setPlanCount] = useState(4)
   useEffect(() => {
     if (!newOpen) return
@@ -226,6 +157,36 @@ export function Interview() {
       })
       .catch(() => {})
   }, [newOpen])
+  useEffect(() => {
+    if (!newOpen) return
+    const person = profiles.find((profile) => profile.id === selectedId)
+    if (!person) return
+    let current = true
+    void request<
+      { difficulty: string; active: boolean; interviewer_ids: string[] }[]
+    >(`/questions?role_id=${person.role_id}`)
+      .then((questions) => {
+        if (current)
+          setAvailableDifficulties([
+            ...new Set(
+              questions
+                .filter(
+                  (q) =>
+                    q.active &&
+                    (!q.interviewer_ids?.length ||
+                      q.interviewer_ids.includes(person.id))
+                )
+                .map((q) => q.difficulty)
+            ),
+          ])
+      })
+      .catch(() => {
+        if (current) setAvailableDifficulties([])
+      })
+    return () => {
+      current = false
+    }
+  }, [newOpen, selectedId, profiles])
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const nearBottom = useRef(true)
@@ -291,7 +252,7 @@ export function Interview() {
     if (!profileId) return
     try {
       const items = await request<History[]>(
-        `/interviews?limit=100&offset=${offset}&interviewer_id=${encodeURIComponent(profileId)}`
+        `/interviews?limit=100&offset=${offset}`
       )
       if (!mounted.current) return
       setHistory((old) => (offset ? [...old, ...items] : items))
@@ -317,9 +278,9 @@ export function Interview() {
       const data = await request<Session>(
         `/interviews/${encodeURIComponent(id)}`
       )
-      if (!mounted.current || !data.interviewer_id) return
+      if (!mounted.current) return
       const stored = loadWork(id)
-      setSelectedId(data.interviewer_id)
+      if (data.interviewer_id) setSelectedId(data.interviewer_id)
       setHistoryOpen(false)
       setWork(stored)
       setSession(data)
@@ -592,7 +553,7 @@ export function Interview() {
   const active = session?.status === 'active'
   const locked = !!busy || recording
   const selected = profiles.find((p) => p.id === selectedId)
-  const displayProfile = session?.interviewer_snapshot || selected
+  const displayProfile = session ? session.interviewer_snapshot : selected
   function chooseProfile(p: Interviewer) {
     if (locked) return
     if (p.id === selectedId) {
@@ -601,35 +562,21 @@ export function Interview() {
     }
     newInterview()
     setSelectedId(p.id)
-    setProfileExpanded(false)
     setRole(p.role_id)
     setMobileSelected(true)
   }
-  async function deleteProfile() {
-    if (
-      !selected ||
-      locked ||
-      !window.confirm(
-        `删除面试官“${selected.name}”？已有面试、报告和角色快照会保留。`
-      )
-    )
+  async function deleteHistory(item: History) {
+    if (!window.confirm('永久删除这场面试及其报告？系统会先备份数据库。'))
       return
-    setBusy('删除面试官')
-    setError('')
     try {
-      await request(`/interviewers/${encodeURIComponent(selected.id)}`, {
-        method: 'DELETE',
-      })
-      const next = profiles.filter((p) => p.id !== selected.id)
-      newInterview()
-      setProfiles(next)
-      setSelectedId(next[0]?.id || '')
-      if (next[0]) setRole(next[0].role_id)
-      setProfileExpanded(false)
+      await request(
+        '/settings/data/clear',
+        json({ interview_ids: [item.id], confirm: '确认清理' })
+      )
+      if (session?.id === item.id) newInterview()
+      setHistory((old) => old.filter((record) => record.id !== item.id))
     } catch (e) {
       setError(errorMessage(e))
-    } finally {
-      setBusy('')
     }
   }
   function showHistory() {
@@ -741,12 +688,7 @@ export function Interview() {
                       <ArrowLeft className='rtl:rotate-180' />
                     </Button>
 
-                    <button
-                      type='button'
-                      aria-label='查看面试官详情'
-                      onClick={() => setProfileExpanded(true)}
-                      className='flex items-center gap-2 text-start lg:gap-4'
-                    >
+                    <div className='flex items-center gap-2 text-start lg:gap-4'>
                       <Avatar className='size-14 lg:size-16'>
                         <AvatarImage
                           src={displayProfile?.avatar}
@@ -764,7 +706,7 @@ export function Interview() {
                           {displayProfile?.identity || '身份未记录'}
                         </span>
                       </div>
-                    </button>
+                    </div>
                   </div>
                   <div className='-me-1 flex items-center gap-1 lg:gap-2'>
                     <Button
@@ -779,94 +721,16 @@ export function Interview() {
                     <Button
                       size='icon'
                       variant='ghost'
-                      aria-label='新建面试'
-                      disabled={locked}
-                      onClick={() => setNewOpen(true)}
+                      aria-label='编辑角色'
+                      disabled={
+                        !selected ||
+                        locked ||
+                        session.interviewer_id !== selected.id
+                      }
+                      onClick={() => setProfileEditor('edit')}
                     >
-                      <Plus />
+                      <Edit size={18} />
                     </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size='icon'
-                          variant='ghost'
-                          aria-label='面试选项'
-                          className='h-10 rounded-md sm:h-8 sm:w-4 lg:h-10 lg:w-6'
-                        >
-                          <MoreVertical className='stroke-muted-foreground sm:size-5' />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align='end'>
-                        <DropdownMenuLabel>
-                          已完成 {session.completed_questions} 题 · 追问{' '}
-                          {session.followups} 次
-                        </DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          disabled={locked}
-                          onSelect={() => {
-                            newInterview()
-                            setNewOpen(true)
-                          }}
-                        >
-                          清空当前对话并重新开始
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onSelect={() => setProfileExpanded(true)}
-                        >
-                          角色资料
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={locked}
-                          onSelect={() => setProfileEditor('edit')}
-                        >
-                          编辑角色
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={locked}
-                          onSelect={() => void deleteProfile()}
-                        >
-                          删除面试官
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {active ? (
-                          <DropdownMenuItem
-                            disabled={
-                              locked ||
-                              !!work.pending ||
-                              !session.messages.some(
-                                (m) => m.speaker === 'student'
-                              )
-                            }
-                            onSelect={() => void finish()}
-                          >
-                            结束面试
-                          </DropdownMenuItem>
-                        ) : report?.status === 'ready' ? (
-                          <DropdownMenuItem asChild>
-                            <Link
-                              to='/report'
-                              search={{ role, iid: session.id }}
-                            >
-                              查看报告
-                            </Link>
-                          </DropdownMenuItem>
-                        ) : (
-                          <DropdownMenuItem
-                            disabled={locked || report?.status === 'generating'}
-                            onSelect={() =>
-                              void finish(report?.status === 'failed')
-                            }
-                          >
-                            {report?.status === 'failed'
-                              ? '重试生成报告'
-                              : report?.status === 'generating'
-                                ? '报告生成中'
-                                : '生成报告'}
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
                   </div>
                 </div>
               </>
@@ -951,6 +815,43 @@ export function Interview() {
                       {error && <div role='alert'>{error}</div>}
                     </div>
                   </div>
+                </div>
+                <div className='flex justify-end'>
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    disabled={locked}
+                    onClick={() => setNewOpen(true)}
+                  >
+                    开始新面试
+                  </Button>
+                  {active ? (
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      disabled={locked || !!work.pending}
+                      onClick={() => void finish()}
+                    >
+                      结束面试
+                    </Button>
+                  ) : report?.status === 'ready' ? (
+                    <Button asChild variant='ghost' size='sm'>
+                      <Link to='/report' search={{ role, iid: session.id }}>
+                        查看报告
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      disabled={locked}
+                      onClick={() => void finish(report?.status === 'failed')}
+                    >
+                      {report?.status === 'failed'
+                        ? '重试生成报告'
+                        : '生成报告'}
+                    </Button>
+                  )}
                 </div>
                 {active && (
                   <form
@@ -1101,12 +1002,7 @@ export function Interview() {
                         <ArrowLeft className='rtl:rotate-180' />
                       </Button>
 
-                      <button
-                        type='button'
-                        aria-label='查看面试官详情'
-                        onClick={() => setProfileExpanded(true)}
-                        className='flex items-center gap-2 text-start lg:gap-4'
-                      >
+                      <div className='flex items-center gap-2 text-start lg:gap-4'>
                         <Avatar className='size-14 lg:size-16'>
                           <AvatarImage
                             src={selected.avatar}
@@ -1124,7 +1020,7 @@ export function Interview() {
                             {selected.identity}
                           </span>
                         </div>
-                      </button>
+                      </div>
                     </div>
                     <div className='-me-1 flex items-center gap-1 lg:gap-2'>
                       <Button
@@ -1139,42 +1035,12 @@ export function Interview() {
                       <Button
                         size='icon'
                         variant='ghost'
-                        aria-label='新建面试'
-                        disabled={locked}
-                        onClick={() => setNewOpen(true)}
+                        aria-label='编辑角色'
+                        disabled={!selected || locked}
+                        onClick={() => setProfileEditor('edit')}
                       >
-                        <Plus />
+                        <Edit size={18} />
                       </Button>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            size='icon'
-                            variant='ghost'
-                            aria-label='面试选项'
-                            className='h-10 rounded-md sm:h-8 sm:w-4 lg:h-10 lg:w-6'
-                          >
-                            <MoreVertical className='stroke-muted-foreground sm:size-5' />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align='end'>
-                          <DropdownMenuItem
-                            onSelect={() => setProfileExpanded(true)}
-                          >
-                            角色资料
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() => setProfileEditor('edit')}
-                          >
-                            编辑角色
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            disabled={locked}
-                            onSelect={() => void deleteProfile()}
-                          >
-                            删除面试官
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
                     </div>
                   </div>
                 </>
@@ -1307,34 +1173,28 @@ export function Interview() {
             </Button>
           </DialogContent>
         </Dialog>
-        <Dialog open={profileExpanded} onOpenChange={setProfileExpanded}>
-          <DialogContent className='max-h-[85vh] overflow-y-auto sm:max-w-3xl'>
-            <DialogHeader>
-              <DialogTitle>Profile</DialogTitle>
-            </DialogHeader>
-            <ProfileDetails profile={displayProfile} />
-          </DialogContent>
-        </Dialog>
         <Dialog open={newOpen} onOpenChange={setNewOpen}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>新建面试</DialogTitle>
             </DialogHeader>
-            <Select
-              value={selectedId}
-              onValueChange={(id) => setSelectedId(id)}
-            >
-              <SelectTrigger aria-label='选择面试官'>
-                <SelectValue placeholder='选择面试官' />
-              </SelectTrigger>
-              <SelectContent>
-                {profiles.map((profile) => (
-                  <SelectItem key={profile.id} value={profile.id}>
-                    {profile.name} · {profile.identity}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {search.new && (
+              <Select
+                value={selectedId}
+                onValueChange={(id) => setSelectedId(id)}
+              >
+                <SelectTrigger aria-label='选择面试官'>
+                  <SelectValue placeholder='选择面试官' />
+                </SelectTrigger>
+                <SelectContent>
+                  {profiles.map((profile) => (
+                    <SelectItem key={profile.id} value={profile.id}>
+                      {profile.name} · {profile.identity}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
             <label className='grid gap-1 text-sm'>
               面试模式
               <Select
@@ -1371,9 +1231,11 @@ export function Interview() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value='any'>不限</SelectItem>
-                  <SelectItem value='基础'>基础</SelectItem>
-                  <SelectItem value='中等'>中等</SelectItem>
-                  <SelectItem value='进阶'>进阶</SelectItem>
+                  {availableDifficulties.map((difficulty) => (
+                    <SelectItem key={difficulty} value={difficulty}>
+                      {difficulty === '中等' ? '标准' : difficulty}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </label>
@@ -1388,10 +1250,9 @@ export function Interview() {
                 onChange={(event) => setPlanCount(Number(event.target.value))}
               />
             </label>
-            <p>原有面试保留在历史中。</p>
-            <p>
-              目标岗位：{selected?.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'}
-            </p>
+            <Button variant='outline' onClick={() => setNewOpen(false)}>
+              取消
+            </Button>
             <Button
               disabled={
                 locked ||
@@ -1434,25 +1295,65 @@ export function Interview() {
         <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>历史面试 · {selected?.name}</DialogTitle>
+              <DialogTitle>历史面试</DialogTitle>
             </DialogHeader>
             <div className='max-h-96 overflow-y-auto'>
               {history.map((item) => (
-                <Button
+                <div
                   key={item.id}
-                  variant='ghost'
-                  className='w-full justify-start'
-                  onClick={() => void restore(item.id)}
+                  className='flex min-w-0 items-start gap-2 border-b py-2'
                 >
-                  {item.created_at.slice(0, 10)} · {item.topic || '面试'} ·{' '}
-                  {item.status === 'active'
-                    ? '进行中'
-                    : item.report_status === 'ready'
-                      ? '报告已生成'
-                      : item.report_status === 'failed'
-                        ? '报告失败'
-                        : '待生成报告'}
-                </Button>
+                  <button
+                    className='min-w-0 flex-1 text-left text-sm'
+                    onClick={() => void restore(item.id)}
+                  >
+                    <span className='block break-words'>
+                      {item.interviewer_name || '面试官未记录'} ·{' '}
+                      {item.topic || '面试'}
+                    </span>
+                    <span className='text-muted-foreground'>
+                      {new Date(
+                        item.created_at.endsWith('Z')
+                          ? item.created_at
+                          : item.created_at + 'Z'
+                      ).toLocaleString()}{' '}
+                      · {item.status === 'active' ? '进行中' : '已结束'}
+                      {item.overall_score != null
+                        ? ` · ${item.overall_score} 分`
+                        : ''}
+                    </span>
+                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size='sm' variant='ghost'>
+                        操作
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align='end'>
+                      <DropdownMenuItem onSelect={() => void restore(item.id)}>
+                        {item.status === 'active' ? '继续面试' : '查看对话'}
+                      </DropdownMenuItem>
+                      {item.report_status === 'ready' && (
+                        <DropdownMenuItem asChild>
+                          <Link
+                            to='/report'
+                            search={{
+                              role: item.role_id as RoleId,
+                              iid: item.id,
+                            }}
+                          >
+                            查看报告
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        onSelect={() => void deleteHistory(item)}
+                      >
+                        永久删除
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               ))}
               {!history.length && <p>暂无历史面试。</p>}
               {historyMore && (

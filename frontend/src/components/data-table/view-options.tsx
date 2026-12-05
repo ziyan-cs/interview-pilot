@@ -26,11 +26,11 @@ export function DataTableViewOptions<TData>({
           className='ms-auto hidden h-8 lg:flex'
         >
           <MixerHorizontalIcon className='size-4' />
-          View
+          显示列
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align='end' className='w-37.5'>
-        <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
+        <DropdownMenuLabel>选择显示列</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {table
           .getAllColumns()
@@ -46,7 +46,30 @@ export function DataTableViewOptions<TData>({
                 checked={column.getIsVisible()}
                 onCheckedChange={(value) => column.toggleVisibility(!!value)}
               >
-                {column.id}
+                {(
+                  {
+                    id: '编号',
+                    content: '题目',
+                    folder: '所属目录',
+                    mode: '面试类型',
+                    interviewer_name: '面试官',
+                    role: '目标岗位',
+                    created_at: '创建时间',
+                    overall_score: '综合评分',
+                    completion: '完成情况',
+                    status: '状态',
+                    title: '标题',
+                    category: '题型',
+                    difficulty: '难度',
+                    active: '状态',
+                    source: '来源',
+                    path: '文件',
+                    actions: '操作',
+                  } as Record<string, string>
+                )[column.id] ||
+                  (typeof column.columnDef.header === 'string'
+                    ? column.columnDef.header
+                    : '其他')}
               </DropdownMenuCheckboxItem>
             )
           })}

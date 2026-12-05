@@ -8,7 +8,7 @@ import stat
 from pathlib import Path
 from app import config
 
-STORE = config.ROOT / '.knowledge-index'
+STORE = Path(os.environ.get('INTERVIEW_INDEX_DIR') or config.ROOT / '.knowledge-index')
 PROJECT_ROOT = (config.ROOT / 'knowledge').resolve()
 ALLOWED = Path(config.CONFIG.get('KNOWLEDGE_ALLOWED_ROOT') or PROJECT_ROOT).expanduser().resolve()
 def authorized_roots():
@@ -184,13 +184,20 @@ def files(check=True):
     result=[]
     for p,h,s,t in rows:
         status='已索引'
+        role_id=None
         if check:
             try:
-                _,current=read(p)
+                content,current=read(p)
                 status='已索引' if current==h else '待更新'
+                if content.startswith('---\n'):
+                    from app import frontmatter
+                    try:
+                        metadata,_,_=frontmatter.parse(content)
+                        if metadata.get('role_id') in ('cpp','web'): role_id=metadata['role_id']
+                    except ValueError: pass
             except ValueError:
                 status='不可读取'
-        result.append({'path':p,'digest':h,'size':s,'title':t,'status':status})
+        result.append({'path':p,'digest':h,'size':s,'title':t,'status':status,'role_id':role_id})
     return result
 
 

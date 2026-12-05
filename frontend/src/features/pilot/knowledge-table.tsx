@@ -35,6 +35,7 @@ export type KnowledgeFile = {
   digest: string
   size: number
   status?: string
+  role_id?: 'cpp' | 'web' | null
 }
 export function KnowledgeTable({
   data,
@@ -71,7 +72,12 @@ export function KnowledgeTable({
     },
     {
       id: 'role',
-      accessorFn: () => '未标注',
+      accessorFn: (row) =>
+        row.role_id === 'cpp'
+          ? 'C++ 后端'
+          : row.role_id === 'web'
+            ? 'Web 前端'
+            : '未标注',
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title='岗位' />
       ),
@@ -198,7 +204,7 @@ export function KnowledgeTable({
                   colSpan={columns.length}
                   className='h-24 text-center'
                 >
-                  No results.
+                  暂无记录
                 </TableCell>
               </TableRow>
             )}
