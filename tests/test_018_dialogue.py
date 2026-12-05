@@ -132,3 +132,28 @@ def test_opening_voice_preserves_confirmation_and_question_budget(current_client
     response=current_client.post(f'/api/v1/interviews/{iid}/answers',json=body)
     assert response.status_code==200 and response.json()['completed_questions']==0
     assert current_client.post(f'/api/v1/interviews/{iid}/answers',json=body).json()==response.json()
+
+
+def test_closing_voice_preview_and_state_change(current_client, monkeypatch):
+    from app import voice
+    from tests.test_voice import make_wav
+    monkeypatch.setattr(voice,'transcribe',lambda data: ('合成提问',{'duration_seconds':1}))
+    session=current_client.post('/api/v1/interviews',json={'role_id':'cpp'}).json()
+    iid=session['id']
+    with Session.begin() as db:
+        interview=db.get(Interview,iid)
+        interview.question_index=len(json.loads(interview.question_ids))
+        interview.stage='closing'
+    session=current_client.get(f'/api/v1/interviews/{iid}').json()
+    qid=session['current_question_id']
+    def upload():
+        return current_client.post(f'/api/v1/interviews/{iid}/transcriptions',data={'question_id':qid},files={'audio':('test.wav',make_wav(),'audio/wav')})
+    preview=upload()
+    assert preview.status_code==201 and preview.json()['requires_confirmation']
+    assert current_client.get(f'/api/v1/interviews/{iid}').json()['stage']=='closing'
+    def changes_state(data):
+        with Session.begin() as db:
+            db.get(Interview,iid).followups+=1
+        return '过期转写',{'duration_seconds':1}
+    monkeypatch.setattr(voice,'transcribe',changes_state)
+    assert upload().status_code==409

@@ -514,6 +514,7 @@ async def create_transcription(iid: str, question_id: str = Form(..., descriptio
         if interview.status!='active': fail(409,'session_completed','面试已结束')
         if interview.pending_request: fail(409,'generation_in_progress','会话正在处理回答')
         if current_question_id(interview) != question_id: fail(409,'question_conflict','不是当前题目')
+        transcription_state=(interview.stage, interview.followups)
     try:
         chunks=[]; total=0
         while True:
@@ -535,7 +536,7 @@ async def create_transcription(iid: str, question_id: str = Form(..., descriptio
         fail(503,'audio_unavailable','语音依赖不可用，请检查运行环境')
     with Session() as db:
         lock_db(db); interview=get_interview(db,iid)
-        if interview.status!='active' or interview.pending_request or json.loads(interview.question_ids)[interview.question_index] != question_id:
+        if interview.status!='active' or interview.pending_request or current_question_id(interview) != question_id or (interview.stage, interview.followups) != transcription_state:
             fail(409,'question_conflict','转写期间会话已发生变化')
         record=Transcription(id=uid(),interview_id=iid,question_id=question_id,text=transcript,metrics=json.dumps(metrics,ensure_ascii=False))
         db.add(record); db.commit()
