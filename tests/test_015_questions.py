@@ -29,7 +29,8 @@ def test_question_management_preserves_interview_snapshot(client, monkeypatch):
     finally:
         with Session.begin() as db:
             q=db.get(Question,qid)
-            for key,value in original.items(): setattr(q,key,value)
+            import json
+            for key,value in original.items(): setattr(q,key,json.dumps(value,ensure_ascii=False) if key in ('followups','knowledge_ids','interviewer_ids') else value)
             q.user_modified=False
 
 

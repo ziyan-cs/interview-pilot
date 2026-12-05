@@ -4,6 +4,7 @@ import math
 import re
 from collections import Counter
 from app.config import ROOT
+from app import frontmatter
 
 
 def tokens(text):
@@ -17,15 +18,27 @@ def tokens(text):
     return result
 
 
-def search(role_id, query, limit=3):
-    folder = {'cpp':'cpp-backend','web':'web-frontend'}.get(role_id)
+def documents(role_id):
+    folder = {'cpp':'01-Cpp-Backend','web':'02-Web-Frontend'}.get(role_id)
     if not folder: return []
-    docs = json.loads((ROOT/'knowledge'/folder/'knowledge.json').read_text(encoding='utf-8'))
+    docs=[]
+    for path in sorted((ROOT/'knowledge'/folder).glob('*.md')):
+        text=path.read_text(encoding='utf-8')
+        meta,content,line=frontmatter.parse(text)
+        required=('id','role_id','title','tags','source_type','source')
+        if any(k not in meta for k in required) or meta['role_id'] != role_id:
+            raise ValueError(f'知识字段无效: {path.name}')
+        docs.append({**meta,'content':content.strip(),'document_path':path.relative_to(ROOT).as_posix(),'line':line})
+    return docs
+
+
+def search(role_id, query, limit=3, include_ids=()):
+    docs=documents(role_id)
     query_tokens = set(tokens(query))
-    if not query_tokens: return []
+    if not query_tokens and not include_ids: return []
     indexed = [(doc, Counter(tokens(doc['title']+' '+' '.join(doc['tags'])+' '+doc['content']))) for doc in docs]
     ranked=[]
     for doc, terms in indexed:
         score=sum((1+math.log(terms[t])) * (1+math.log((len(docs)+1)/(1+sum(t in counts for _,counts in indexed)))) for t in query_tokens if t in terms)
-        if score > 0: ranked.append({**doc,'score':round(score,3)})
-    return sorted(ranked, key=lambda x:(-x['score'],x['id']))[:limit]
+        if score > 0 or doc['id'] in include_ids: ranked.append({**doc,'score':round(score,3)})
+    return sorted(ranked, key=lambda x:(x['id'] not in include_ids,-x['score'],x['id']))[:limit]

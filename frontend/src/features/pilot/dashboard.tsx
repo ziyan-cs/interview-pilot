@@ -35,6 +35,7 @@ export type History = {
   status: string
   created_at: string
   report_status: string | null
+  mode?: string
   complete: boolean
   topic: string | null
   overall_score: number | null
@@ -83,7 +84,10 @@ export function Dashboard() {
   const valid = comparable(points)
   const latest = valid[valid.length - 1]
   const previous = valid[valid.length - 2]
-  const completeCount = history.filter((h) => h.complete).length
+  const finishedFull = history.filter(
+    (h) => h.status !== 'active' && h.mode !== 'special'
+  )
+  const completeCount = finishedFull.filter((h) => h.complete).length
   const stats = [
     [
       '累计面试',
@@ -92,10 +96,10 @@ export function Dashboard() {
     ],
     [
       '完整面试完成率',
-      history.length
-        ? `${Math.round((completeCount / history.length) * 100)}%`
+      finishedFull.length
+        ? `${Math.round((completeCount / finishedFull.length) * 100)}%`
         : '—',
-      '已答完全部主问题 / 全部会话',
+      '已答完全部主问题 / 已结束的完整面试',
     ],
     [
       '最近有效评分',

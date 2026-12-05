@@ -23,6 +23,10 @@ class Question(Base):
     reference: Mapped[str] = mapped_column(Text)
     review_status: Mapped[str]
     source: Mapped[str] = mapped_column(Text, default='', server_default='')
+    title: Mapped[str] = mapped_column(Text, default='', server_default='')
+    followups: Mapped[str] = mapped_column(Text, default='[]', server_default='[]')
+    knowledge_ids: Mapped[str] = mapped_column(Text, default='[]', server_default='[]')
+    interviewer_ids: Mapped[str] = mapped_column(Text, default='[]', server_default='[]')
     active: Mapped[bool] = mapped_column(default=True)
     user_modified: Mapped[bool] = mapped_column(default=False, server_default='0')
 class Interview(Base):
@@ -32,6 +36,7 @@ class Interview(Base):
     status: Mapped[str] = mapped_column(default='active')
     question_ids: Mapped[str] = mapped_column(Text)
     question_snapshots: Mapped[str | None] = mapped_column(Text, nullable=True)
+    plan: Mapped[str | None] = mapped_column(Text, nullable=True)
     question_index: Mapped[int] = mapped_column(default=0)
     followups: Mapped[int] = mapped_column(default=0)
     pending_request: Mapped[str | None] = mapped_column(nullable=True)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -6,7 +6,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -14,20 +13,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Main } from '@/components/layout/main'
 import { request } from './api'
+import { QuestionsTable } from './questions-table'
 import { PageTitle, PilotHeader } from './shared'
 
-type Q = {
+export type QuestionRow = {
   id: string
   role_id: string
   category: string
@@ -37,16 +29,20 @@ type Q = {
   evaluation: string
   reference: string
   source: string
+  title?: string
+  followups?: string[]
+  knowledge_ids?: string[]
+  interviewer_ids?: string[]
   review_status: string
   active: boolean
 }
-const categories: Record<string, string> = {
+export const categories: Record<string, string> = {
   technical: '技术基础',
   project: '项目深挖',
   scenario: '场景分析',
   behavioral: '行为面试',
 }
-const empty = (): Q => ({
+const empty = (): QuestionRow => ({
   id: '',
   role_id: 'cpp',
   category: 'technical',
@@ -56,20 +52,31 @@ const empty = (): Q => ({
   evaluation: '',
   reference: '',
   source: '',
+  title: '',
+  followups: [],
+  knowledge_ids: [],
+  interviewer_ids: [],
   review_status: '人工录入',
   active: true,
 })
 export function Questions() {
-  const [rows, setRows] = useState<Q[]>([])
+  const [rows, setRows] = useState<QuestionRow[]>([])
   const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
-  const [role, setRole] = useState('all')
-  const [category, setCategory] = useState('all')
-  const [edit, setEdit] = useState<Q | null>(null)
+  const [documents, setDocuments] = useState<string[]>([])
+  const [preview, setPreview] = useState<
+    | {
+        id: string | null
+        content: string | null
+        conflict: boolean
+        error: string | null
+      }[]
+    | null
+  >(null)
+  const [edit, setEdit] = useState<QuestionRow | null>(null)
   const [busy, setBusy] = useState(false)
   async function refresh() {
     try {
-      setRows(await request<Q[]>('/questions'))
+      setRows(await request<QuestionRow[]>('/questions'))
     } catch (e) {
       setError(e instanceof Error ? e.message : '加载失败')
     }
@@ -77,23 +84,17 @@ export function Questions() {
   useEffect(() => {
     void refresh()
   }, [])
-  const filtered = useMemo(
-    () =>
-      rows.filter(
-        (q) =>
-          (role === 'all' || q.role_id === role) &&
-          (category === 'all' || q.category === category) &&
-          `${q.content} ${q.points} ${q.reference} ${q.source}`
-            .toLowerCase()
-            .includes(query.toLowerCase())
-      ),
-    [rows, role, category, query]
-  )
-  async function save(q: Q) {
+  async function save(q: QuestionRow) {
     setBusy(true)
     setError('')
     try {
       const { id, ...data } = q
+      for (const field of [
+        'followups',
+        'knowledge_ids',
+        'interviewer_ids',
+      ] as const)
+        data[field] = (data[field] || []).map((x) => x.trim()).filter(Boolean)
       await request(
         id ? `/questions/${encodeURIComponent(id)}` : '/questions',
         {
@@ -110,7 +111,47 @@ export function Questions() {
       setBusy(false)
     }
   }
-  const set = (key: keyof Q, value: string) =>
+  async function previewFiles(files: FileList | null) {
+    if (!files?.length) return
+    setError('')
+    setBusy(true)
+    try {
+      const input = await Promise.all(Array.from(files).map((f) => f.text()))
+      const result = await request<typeof preview>(
+        '/questions/import/preview',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ documents: input }),
+        }
+      )
+      setDocuments(input)
+      setPreview(result)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '预览失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function importFiles() {
+    setBusy(true)
+    setError('')
+    try {
+      await request('/questions/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ documents, confirm: true }),
+      })
+      setPreview(null)
+      setDocuments([])
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '导入失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const set = (key: keyof QuestionRow, value: string) =>
     setEdit((old) => (old ? { ...old, [key]: value } : old))
   return (
     <>
@@ -118,88 +159,70 @@ export function Questions() {
       <Main>
         <div className='flex items-start justify-between gap-4'>
           <PageTitle>Question Bank</PageTitle>
-          <Button onClick={() => setEdit(empty())}>新增题目</Button>
-        </div>
-        <div className='my-4 flex flex-wrap gap-2'>
-          <Input
-            className='max-w-xs'
-            placeholder='搜索题干或标签'
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <Select value={role} onValueChange={setRole}>
-            <SelectTrigger aria-label='岗位筛选' className='w-40'>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value='all'>全部岗位</SelectItem>
-              <SelectItem value='cpp'>C++ 后端</SelectItem>
-              <SelectItem value='web'>Web 前端</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger aria-label='题型筛选' className='w-40'>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value='all'>全部题型</SelectItem>
-              {Object.entries(categories).map(([k, v]) => (
-                <SelectItem key={k} value={k}>
-                  {v}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className='flex gap-2'>
+            <label className='inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-sm'>
+              导入 Markdown
+              <input
+                className='sr-only'
+                type='file'
+                accept='.md,text/markdown'
+                multiple
+                onChange={(e) => {
+                  void previewFiles(e.target.files)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            <Button onClick={() => setEdit(empty())}>新增题目</Button>
+          </div>
         </div>
         {error && (
           <p role='alert' className='text-destructive'>
             {error}
           </p>
         )}
-        <div className='overflow-hidden rounded-md border'>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>题干</TableHead>
-                <TableHead>岗位</TableHead>
-                <TableHead>题型</TableHead>
-                <TableHead>难度</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((q) => (
-                <TableRow key={q.id}>
-                  <TableCell>{q.content}</TableCell>
-                  <TableCell>
-                    {q.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'}
-                  </TableCell>
-                  <TableCell>{categories[q.category]}</TableCell>
-                  <TableCell>{q.difficulty}</TableCell>
-                  <TableCell>{q.active ? '启用' : '停用'}</TableCell>
-                  <TableCell>
-                    <Button
-                      variant='ghost'
-                      size='sm'
-                      onClick={() => setEdit(q)}
-                    >
-                      编辑
-                    </Button>
-                    <Button
-                      variant='ghost'
-                      size='sm'
-                      disabled={busy}
-                      onClick={() => void save({ ...q, active: !q.active })}
-                    >
-                      {q.active ? '停用' : '启用'}
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className='mt-4'>
+          <QuestionsTable
+            data={rows}
+            onEdit={setEdit}
+            onToggle={(q) => void save({ ...q, active: !q.active })}
+            busy={busy}
+          />
         </div>
+        <Dialog
+          open={preview !== null}
+          onOpenChange={(open) => {
+            if (!open) setPreview(null)
+          }}
+        >
+          <DialogContent className='max-h-[85vh] overflow-y-auto'>
+            <DialogHeader>
+              <DialogTitle>导入预览</DialogTitle>
+            </DialogHeader>
+            <div className='space-y-2'>
+              {preview?.map((item, index) => (
+                <div key={index} className='rounded border p-2 text-sm'>
+                  <p>
+                    {item.id || '无效文件'} ·{' '}
+                    {item.error ||
+                      (item.conflict ? 'ID 冲突，不会覆盖' : '可导入')}
+                  </p>
+                  {item.content && <p>{item.content}</p>}
+                </div>
+              ))}
+            </div>
+            <Button
+              disabled={
+                busy ||
+                !preview?.length ||
+                preview.some((item) => !!item.error || item.conflict)
+              }
+              onClick={() => void importFiles()}
+            >
+              确认导入
+            </Button>
+          </DialogContent>
+        </Dialog>
         <Dialog
           open={!!edit}
           onOpenChange={(open) => {
@@ -247,7 +270,8 @@ export function Questions() {
                 </label>
                 {(
                   [
-                    ['content', '题干'],
+                    ['title', '标题'],
+                    ['content', '正文'],
                     ['points', '知识标签'],
                     ['difficulty', '难度'],
                     ['evaluation', '评分依据'],
@@ -261,6 +285,28 @@ export function Questions() {
                       aria-label={label}
                       value={edit[key]}
                       onChange={(e) => set(key, e.target.value)}
+                    />
+                  </label>
+                ))}
+                {edit.id && <p className='text-sm'>题目 ID：{edit.id}</p>}
+                {(
+                  [
+                    ['followups', '参考追问'],
+                    ['knowledge_ids', '知识关联 ID'],
+                    ['interviewer_ids', '适用面试官 ID'],
+                  ] as const
+                ).map(([field, label]) => (
+                  <label className='grid gap-1 text-sm' key={field}>
+                    {label}（每行一项；面试官留空表示不限）
+                    <Textarea
+                      aria-label={label}
+                      value={(edit[field] || []).join('\n')}
+                      onChange={(event) =>
+                        setEdit({
+                          ...edit,
+                          [field]: event.target.value.split('\n'),
+                        })
+                      }
                     />
                   </label>
                 ))}

@@ -10,6 +10,9 @@ export type Source = {
   source: string
   source_type: string
   score: number
+  document_path?: string | null
+  line?: number | null
+  usage?: string
 }
 export type Message = {
   id: string
@@ -41,6 +44,7 @@ export type Session = {
   interviewer_snapshot?: Omit<Interviewer, 'builtin'> | null
   status: string
   completed_questions: number
+  question_total?: number
   finished_at?: string | null
   followups: number
   current_question_id: string | null

@@ -14,3 +14,6 @@ __pycache__/
 .knowledge-index/
 
 .backups/
+
+# 用户导入的知识原文，不纳入版本控制。
+knowledge/imports/

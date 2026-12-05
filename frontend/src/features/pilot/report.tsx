@@ -135,7 +135,8 @@ export function Report() {
                   {roles.find((r) => r.id === session?.role_id)?.name ||
                     '岗位未知'}{' '}
                   · {session?.finished_at?.slice(0, 10) || '日期不可用'} · 完成{' '}
-                  {session?.completed_questions ?? '—'} / 4 题 · 评分版本{' '}
+                  {session?.completed_questions ?? '—'} /{' '}
+                  {session?.question_total ?? 4} 题 · 评分版本{' '}
                   {result?.rubric_version}
                 </p>
                 <p className='mt-3 text-3xl font-semibold'>
@@ -295,8 +296,21 @@ export function Report() {
               <CardContent>
                 {data.knowledge_evidence.map((s) => (
                   <details key={s.id}>
-                    <summary>{s.title}</summary>
+                    <summary>
+                      {s.title}
+                      {s.usage === 'interview_only' ? '（面试引用）' : ''}
+                    </summary>
+                    {s.usage === 'interview_only' && (
+                      <p className='text-xs text-muted-foreground'>
+                        该片段用于面试追问，未发送给报告模型。
+                      </p>
+                    )}
                     <p className='text-sm whitespace-pre-wrap'>{s.content}</p>
+                    {s.document_path && (
+                      <p className='text-xs'>
+                        {s.document_path} · 第 {s.line} 行
+                      </p>
+                    )}
                     {s.source.startsWith('https://') ? (
                       <a
                         className='text-sm underline'

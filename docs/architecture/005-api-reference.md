@@ -78,3 +78,14 @@
 014：面试历史增加 `interviewer_avatar`，来自创建会话时的角色快照，旧无快照会话返回 null。成长点增加已有报告的 `knowledge_gaps`，仅供客户端在同岗位、角色配置和评分版本的完整报告间做原文重复统计。内置岗位资料检索会进入回答与报告模型请求，报告 `knowledge_evidence` 保留引用；工作台 Markdown 索引不自动进入面试请求，也尚未提供面试官自定义来源绑定。
 
 015 首批接口：`GET/PUT /api/v1/settings` 获取非敏感状态或保存模型设置；读取和参数错误不回显密钥，`POST /settings/test` 主动调用模型并可能收费。`POST /settings/backup` 在线备份，`GET /settings/backup/{name}` 下载；仅允许本机来源。`GET/POST/DELETE /workspace/authorizations` 查询、确认授权或撤销本机目录，撤销后当前目录不再允许时回退项目目录。`GET/POST /questions`、`PUT /questions/{id}` 管理岗位题库及启停，管理接口仅本机访问。新建面试冻结题目；旧会话的题目冻结于迁移时，不代表更早版本。
+
+## 017 知识来源与业务配置
+
+以下路径均以 `/api/v1` 为前缀，详细参数及错误参见运行时 `/docs`。本机来源限制与用户确认不能替代部署认证。
+
+- `POST /workspace/import` 以 multipart 上传 UTF-8 Markdown 并确认复制；`GET/POST /workspace/sources` 管理来源，`PUT /workspace/sources/{id}` 修改目录与关联，`POST /workspace/sources/{id}/state` 暂停或启用，`DELETE /workspace/sources/{id}` 移除配置。切换到新目录后需要重新索引。`POST /workspace/retrieve` 返回真实片段、匹配词与原文位置。
+- `POST /questions/import/preview` 检查 Markdown 与冲突，`POST /questions/import` 需要确认且拒绝冲突，`GET /questions/{id}/markdown` 导出。
+- `POST /interviews/{iid}/knowledge-preview` 根据回答检索并返回待确认原文和短期确认凭据；`POST /interviews/{iid}/answers` 在明确确认后携带该凭据，服务端重新检查请求和来源。仅用户勾选的全部片段才可发送；失败重试应重新预览和确认。
+- `DELETE /settings/api-key` 清除密钥；`POST /settings/voice-test` 临时转写 WAV；`POST /settings/data/export` 导出选中面试记录，`POST /settings/data/clear` 明确确认后先备份再清理。配置读取只返回掩码与状态。
+
+更多操作及限制见 [知识库使用说明](017-knowledge-and-operations.md)。

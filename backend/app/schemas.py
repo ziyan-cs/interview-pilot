@@ -4,6 +4,10 @@ class CreateInterview(BaseModel):
     model_config = ConfigDict(json_schema_extra={'examples':[{'role_id':'cpp'}]})
     role_id: str = Field(min_length=1, max_length=100)
     interviewer_id: str | None = Field(default=None, max_length=100)
+    mode: Literal['full','special'] = 'full'
+    focus: str | None = Field(default=None, max_length=100)
+    difficulty: str | None = Field(default=None, max_length=100)
+    question_count: int | None = Field(default=None, ge=1, le=20)
 
 class InterviewerData(BaseModel):
     name: str = Field(min_length=1, max_length=80)
@@ -26,6 +30,7 @@ class AnswerIn(BaseModel):
     question_id: str = Field(min_length=1, max_length=100)
     text: str = Field(min_length=1, max_length=10000)
     transcription_id: str | None = Field(default=None, min_length=1, max_length=100)
+    knowledge_token: str | None = Field(default=None, max_length=50000)
 class Advice(BaseModel):
     action: Literal['followup','next']
     followup: str = Field(default='', max_length=1000)
@@ -65,6 +70,7 @@ class InterviewOut(BaseModel):
     role_id: str
     status: str
     completed_questions: int
+    question_total: int = 4
     finished_at: str | None = None
     interviewer_id: str | None = None
     interviewer_snapshot: dict | None = None
@@ -83,6 +89,7 @@ class HistoryOut(BaseModel):
     status: str
     created_at: str
     report_status: str | None
+    mode: str = 'full'
     complete: bool = False
     topic: str | None = None
     overall_score: float | None = None
@@ -107,6 +114,8 @@ class KnowledgeOut(BaseModel):
     source_type: str
     source: str
     score: float
+    document_path: str | None = None
+    line: int | None = None
 
 class GrowthPoint(BaseModel):
     interview_id: str
@@ -132,4 +141,8 @@ class QuestionInput(BaseModel):
     reference: str = Field(default='',max_length=5000)
     review_status: str = Field(default='人工录入',max_length=100)
     source: str = Field(default='',max_length=5000)
+    title: str = Field(default='',max_length=300)
+    followups: list[str] = Field(default_factory=list,max_length=20)
+    knowledge_ids: list[str] = Field(default_factory=list,max_length=50)
+    interviewer_ids: list[str] = Field(default_factory=list,max_length=100)
     active: bool = True

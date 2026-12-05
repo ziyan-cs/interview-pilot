@@ -12,6 +12,14 @@ MAX_SECONDS = 120
 _model = None
 _lock = threading.Lock()
 
+def set_model_dir(path):
+    global MODEL_DIR, _model
+    with _lock:
+        target=Path(path).expanduser()
+        if target != MODEL_DIR:
+            MODEL_DIR=target
+            _model=None
+
 class VoiceError(Exception):
     pass
 

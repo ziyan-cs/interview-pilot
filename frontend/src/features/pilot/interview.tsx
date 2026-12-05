@@ -31,6 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Select,
@@ -58,6 +59,17 @@ import { InterviewerDialog } from './interviewer-dialog'
 import { PageTitle, PilotHeader } from './shared'
 
 type Pending = { iid: string; body: Answer }
+type KnowledgePreview = {
+  items: {
+    id: string
+    title: string
+    content: string
+    root: string
+    path: string
+    line: number
+  }[]
+  token: string | null
+}
 type Work = {
   draft: string
   question: string | null
@@ -183,6 +195,10 @@ export function Interview() {
   )
   const [profileExpanded, setProfileExpanded] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [knowledgeApproval, setKnowledgeApproval] = useState<
+    (KnowledgePreview & { pending: Pending }) | null
+  >(null)
+  const [knowledgeChecked, setKnowledgeChecked] = useState<string[]>([])
   const [history, setHistory] = useState<History[]>([])
   const [historyMore, setHistoryMore] = useState(true)
   const [report, setReport] = useState<Report | null>(null)
@@ -194,6 +210,22 @@ export function Interview() {
   const [historySearch, setHistorySearch] = useState('')
   const [mobileSelected, setMobileSelected] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
+  const [planMode, setPlanMode] = useState<'full' | 'special'>('full')
+  const [planFocus, setPlanFocus] = useState('')
+  const [planDifficulty, setPlanDifficulty] = useState('any')
+  const [planCount, setPlanCount] = useState(4)
+  useEffect(() => {
+    if (!newOpen) return
+    void request<{
+      default_difficulty: string
+      default_question_count: number
+    }>('/settings')
+      .then((value) => {
+        setPlanDifficulty(value.default_difficulty || 'any')
+        setPlanCount(value.default_question_count || 4)
+      })
+      .catch(() => {})
+  }, [newOpen])
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const nearBottom = useRef(true)
@@ -323,6 +355,10 @@ export function Interview() {
         json({
           role_id: profiles.find((p) => p.id === selectedId)?.role_id || role,
           interviewer_id: selectedId,
+          mode: planMode,
+          focus: planMode === 'special' ? planFocus.trim() : null,
+          difficulty: planDifficulty === 'any' ? null : planDifficulty,
+          question_count: planCount,
         })
       )
       setWork(emptyWork())
@@ -343,7 +379,7 @@ export function Interview() {
       setBusy('')
     }
   }
-  async function send(item?: Pending) {
+  async function send(item?: Pending, knowledgeToken?: string) {
     if (!session?.current_question_id || (!item && !work.draft.trim())) return
     const pending = item || {
       iid: session.id,
@@ -356,6 +392,27 @@ export function Interview() {
           : {}),
       },
     }
+    if (pending.iid !== session.id) return
+    if (!knowledgeToken) {
+      setError('')
+      setBusy('检索资料')
+      try {
+        const preview = await request<KnowledgePreview>(
+          `/interviews/${encodeURIComponent(pending.iid)}/knowledge-preview`,
+          json(pending.body)
+        )
+        if (preview.items.length && preview.token) {
+          setKnowledgeChecked([])
+          setKnowledgeApproval({ ...preview, pending })
+          return
+        }
+      } catch (e) {
+        setError(errorMessage(e))
+        return
+      } finally {
+        setBusy('')
+      }
+    }
     const saved = { ...work, pending, question: pending.body.question_id }
     setWork(saved)
     sessionStorage.setItem(workKey(session.id), JSON.stringify(saved))
@@ -364,7 +421,10 @@ export function Interview() {
     try {
       await request<Session>(
         `/interviews/${encodeURIComponent(pending.iid)}/answers`,
-        json(pending.body)
+        json({
+          ...pending.body,
+          ...(knowledgeToken ? { knowledge_token: knowledgeToken } : {}),
+        })
       )
       // 幂等重试可能返回旧快照，恢复服务端当前状态。
       const data = await request<Session>(
@@ -1177,6 +1237,62 @@ export function Interview() {
             </div>
           )}
         </section>
+        <Dialog
+          open={knowledgeApproval !== null}
+          onOpenChange={(open) => {
+            if (!open) setKnowledgeApproval(null)
+          }}
+        >
+          <DialogContent className='max-h-[85vh] overflow-y-auto sm:max-w-3xl'>
+            <DialogHeader>
+              <DialogTitle>确认发送知识片段</DialogTitle>
+            </DialogHeader>
+            <p className='text-sm'>
+              以下原文将与回答一起发送给
+              DeepSeek，可能产生费用。请逐条核对并确认；取消会保留草稿。
+            </p>
+            {knowledgeApproval?.items.map((item) => (
+              <label
+                key={item.id}
+                className='block space-y-2 rounded border p-3 text-sm'
+              >
+                <span className='block font-medium break-all'>
+                  {item.root} / {item.path} · 第 {item.line} 行
+                </span>
+                <span className='block whitespace-pre-wrap'>
+                  {item.content}
+                </span>
+                <span className='flex items-center gap-2'>
+                  <input
+                    type='checkbox'
+                    checked={knowledgeChecked.includes(item.id)}
+                    onChange={(event) =>
+                      setKnowledgeChecked((old) =>
+                        event.target.checked
+                          ? [...old, item.id]
+                          : old.filter((id) => id !== item.id)
+                      )
+                    }
+                  />
+                  确认发送此片段
+                </span>
+              </label>
+            ))}
+            <Button
+              disabled={
+                !knowledgeApproval?.token ||
+                knowledgeChecked.length !== knowledgeApproval.items.length
+              }
+              onClick={() => {
+                const approval = knowledgeApproval
+                setKnowledgeApproval(null)
+                if (approval?.token) void send(approval.pending, approval.token)
+              }}
+            >
+              确认并发送
+            </Button>
+          </DialogContent>
+        </Dialog>
         <Dialog open={profileExpanded} onOpenChange={setProfileExpanded}>
           <DialogContent className='max-h-[85vh] overflow-y-auto sm:max-w-3xl'>
             <DialogHeader>
@@ -1205,12 +1321,71 @@ export function Interview() {
                 ))}
               </SelectContent>
             </Select>
+            <label className='grid gap-1 text-sm'>
+              面试模式
+              <Select
+                value={planMode}
+                onValueChange={(value) =>
+                  setPlanMode(value as 'full' | 'special')
+                }
+              >
+                <SelectTrigger aria-label='面试模式'>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='full'>完整面试</SelectItem>
+                  <SelectItem value='special'>专项面试</SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            {planMode === 'special' && (
+              <label className='grid gap-1 text-sm'>
+                专项范围
+                <Input
+                  aria-label='专项范围'
+                  value={planFocus}
+                  onChange={(event) => setPlanFocus(event.target.value)}
+                  placeholder='输入题目中的知识标签或关键词'
+                />
+              </label>
+            )}
+            <label className='grid gap-1 text-sm'>
+              题目难度
+              <Select value={planDifficulty} onValueChange={setPlanDifficulty}>
+                <SelectTrigger aria-label='题目难度'>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='any'>不限</SelectItem>
+                  <SelectItem value='基础'>基础</SelectItem>
+                  <SelectItem value='中等'>中等</SelectItem>
+                  <SelectItem value='进阶'>进阶</SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            <label className='grid gap-1 text-sm'>
+              主问题数量
+              <Input
+                aria-label='主问题数量'
+                type='number'
+                min={planMode === 'full' ? 4 : 1}
+                max={20}
+                value={planCount}
+                onChange={(event) => setPlanCount(Number(event.target.value))}
+              />
+            </label>
             <p>原有面试保留在历史中。</p>
             <p>
               目标岗位：{selected?.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'}
             </p>
             <Button
-              disabled={locked || !selected}
+              disabled={
+                locked ||
+                !selected ||
+                (planMode === 'special' && !planFocus.trim()) ||
+                planCount < (planMode === 'full' ? 4 : 1) ||
+                planCount > 20
+              }
               onClick={() => {
                 if (selected) {
                   setRole(selected.role_id)

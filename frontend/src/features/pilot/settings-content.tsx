@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -9,6 +9,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { apiBase, request } from './api'
+import { toWav } from './audio'
+import type { History } from './dashboard'
+import { allHistory } from './statistics'
 
 type Settings = {
   api_key_set: boolean
@@ -16,6 +19,8 @@ type Settings = {
   models: string[]
   timeout: number
   max_followups: number
+  default_difficulty: string
+  default_question_count: number
   voice: { model_path: string; available: boolean }
 }
 export function SettingsContent({
@@ -30,6 +35,13 @@ export function SettingsContent({
   const [busy, setBusy] = useState(false)
   const [authorized, setAuthorized] = useState<string[]>([])
   const [path, setPath] = useState('')
+  const [voicePath, setVoicePath] = useState('')
+  const [records, setRecords] = useState<History[]>([])
+  const [selectedRecords, setSelectedRecords] = useState<string[]>([])
+  const [recording, setRecording] = useState(false)
+  const recorder = useRef<MediaRecorder | null>(null)
+  const cancelRecording = useRef(false)
+  const stream = useRef<MediaStream | null>(null)
   useEffect(() => {
     {
       setKey('')
@@ -38,9 +50,21 @@ export function SettingsContent({
       void request<{ paths: string[] }>('/workspace/authorizations')
         .then((result) => setAuthorized(result.paths))
         .catch((e) => setError(e.message))
+      if (section === 'data')
+        void allHistory()
+          .then(setRecords)
+          .catch((e) => setError(e.message))
       void request<Settings>('/settings')
-        .then(setSettings)
+        .then((value) => {
+          setSettings(value)
+          setVoicePath(value.voice.model_path)
+        })
         .catch((e) => setError(e.message))
+    }
+    return () => {
+      cancelRecording.current = true
+      if (recorder.current?.state === 'recording') recorder.current.stop()
+      stream.current?.getTracks().forEach((track) => track.stop())
     }
   }, [])
   async function save() {
@@ -57,6 +81,9 @@ export function SettingsContent({
           model: settings.model,
           timeout: settings.timeout,
           max_followups: settings.max_followups,
+          default_difficulty: settings.default_difficulty,
+          default_question_count: settings.default_question_count,
+          ...(section === 'voice' ? { voice_model_path: voicePath } : {}),
         }),
       })
       setSettings(updated)
@@ -64,6 +91,23 @@ export function SettingsContent({
       setNotice('设置已保存，后续请求立即生效。')
     } catch (e) {
       setError(e instanceof Error ? e.message : '保存失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function clearKey() {
+    if (!window.confirm('确认清除已保存的 DeepSeek API Key？')) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      setSettings(
+        await request<Settings>('/settings/api-key', { method: 'DELETE' })
+      )
+      setKey('')
+      setNotice('API Key 已清除。')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '清除失败')
     } finally {
       setBusy(false)
     }
@@ -106,6 +150,116 @@ export function SettingsContent({
       setNotice(
         revoke ? '已撤销授权。' : '已授权目录，可在知识库选择并建立索引。'
       )
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '操作失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function recordTest() {
+    if (recording) {
+      recorder.current?.stop()
+      setRecording(false)
+      return
+    }
+    setError('')
+    setNotice('')
+    try {
+      cancelRecording.current = false
+      const microphone = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+      })
+      if (cancelRecording.current) {
+        microphone.getTracks().forEach((track) => track.stop())
+        return
+      }
+      stream.current = microphone
+      const current = new MediaRecorder(microphone)
+      recorder.current = current
+      const chunks: Blob[] = []
+      current.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data)
+      }
+      current.onstop = async () => {
+        if (cancelRecording.current) {
+          microphone.getTracks().forEach((track) => track.stop())
+          stream.current = null
+          return
+        }
+        setBusy(true)
+        try {
+          const wav = await toWav(
+            new Blob(chunks, { type: current.mimeType || 'audio/webm' })
+          )
+          const body = new FormData()
+          body.append('audio', wav)
+          const response = await fetch(
+            `${apiBase}/api/v1/settings/voice-test`,
+            { method: 'POST', body }
+          )
+          const result = await response.json()
+          if (!response.ok)
+            throw new Error(
+              result?.detail || result?.error?.message || '转写失败'
+            )
+          setNotice(`转写结果：${result.text}`)
+        } catch (e) {
+          setError(e instanceof Error ? e.message : '转写失败')
+        } finally {
+          microphone.getTracks().forEach((track) => track.stop())
+          stream.current = null
+          setBusy(false)
+        }
+      }
+      current.start()
+      setRecording(true)
+    } catch (e) {
+      stream.current?.getTracks().forEach((track) => track.stop())
+      stream.current = null
+      setError(e instanceof Error ? e.message : '无法访问麦克风')
+    }
+  }
+  async function manageRecords(action: 'export' | 'clear') {
+    if (!selectedRecords.length) return
+    if (
+      action === 'clear' &&
+      window.prompt(
+        '将先备份数据库，再清理所选面试及其回答、转写和报告。请输入“确认清理”继续。'
+      ) !== '确认清理'
+    )
+      return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await request<Record<string, unknown>>(
+        `/settings/data/${action}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            interview_ids: selectedRecords,
+            ...(action === 'clear' ? { confirm: '确认清理' } : {}),
+          }),
+        }
+      )
+      if (action === 'export') {
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(result, null, 2)], {
+            type: 'application/json',
+          })
+        )
+        const link = document.createElement('a')
+        link.href = url
+        link.download = 'interview-export.json'
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        setNotice('已导出所选面试。')
+      } else {
+        setNotice(`已清理所选面试，备份：${String(result.backup)}`)
+        setSelectedRecords([])
+        setRecords(await allHistory())
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : '操作失败')
     } finally {
@@ -176,6 +330,13 @@ export function SettingsContent({
                 </Button>
                 <Button
                   variant='outline'
+                  onClick={() => void clearKey()}
+                  disabled={busy || !settings.api_key_set}
+                >
+                  清除密钥
+                </Button>
+                <Button
+                  variant='outline'
                   onClick={() => void test()}
                   disabled={busy || !settings.api_key_set || !settings.model}
                 >
@@ -186,6 +347,40 @@ export function SettingsContent({
           )}
           {section === 'interview' && (
             <>
+              <label className='grid gap-1 text-sm'>
+                默认难度
+                <Select
+                  value={settings.default_difficulty}
+                  onValueChange={(value) =>
+                    setSettings({ ...settings, default_difficulty: value })
+                  }
+                >
+                  <SelectTrigger aria-label='默认难度'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='any'>不限</SelectItem>
+                    <SelectItem value='基础'>基础</SelectItem>
+                    <SelectItem value='中等'>中等</SelectItem>
+                    <SelectItem value='进阶'>进阶</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className='grid gap-1 text-sm'>
+                默认主问题数量
+                <Input
+                  type='number'
+                  min={4}
+                  max={20}
+                  value={settings.default_question_count}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      default_question_count: Number(e.target.value),
+                    })
+                  }
+                />
+              </label>
               <label className='grid gap-1 text-sm'>
                 请求超时（秒）
                 <Input
@@ -226,6 +421,28 @@ export function SettingsContent({
           )}
           {section === 'voice' && (
             <>
+              <label className='grid gap-1 text-sm'>
+                模型目录
+                <Input
+                  aria-label='语音模型目录'
+                  value={voicePath}
+                  onChange={(e) => setVoicePath(e.target.value)}
+                />
+              </label>
+              <Button
+                variant='outline'
+                disabled={busy || !settings.model}
+                onClick={() => void save()}
+              >
+                保存模型目录
+              </Button>
+              <Button
+                variant='outline'
+                disabled={busy}
+                onClick={() => void recordTest()}
+              >
+                {recording ? '停止并转写' : '开始麦克风测试'}
+              </Button>
               <p className='text-sm'>
                 SenseVoice：
                 {settings.voice.available ? '模型文件已就绪' : '模型文件不可用'}
@@ -277,6 +494,54 @@ export function SettingsContent({
           )}
           {section === 'data' && (
             <>
+              <p className='text-sm'>选择需要导出或清理的面试记录。</p>
+              <div className='max-h-64 space-y-2 overflow-y-auto rounded border p-3'>
+                {records.map((record) => (
+                  <label
+                    key={record.id}
+                    className='flex items-center gap-2 text-sm'
+                  >
+                    <input
+                      type='checkbox'
+                      checked={selectedRecords.includes(record.id)}
+                      onChange={(event) =>
+                        setSelectedRecords((old) =>
+                          event.target.checked
+                            ? [...old, record.id]
+                            : old.filter((id) => id !== record.id)
+                        )
+                      }
+                    />
+                    <span>
+                      {record.interviewer_name || '面试官未记录'} ·{' '}
+                      {record.role_id === 'cpp' ? 'C++ 后端' : 'Web 前端'} ·{' '}
+                      {record.created_at.slice(0, 10)} ·{' '}
+                      {record.status === 'active' ? '进行中' : '已结束'}
+                    </span>
+                  </label>
+                ))}
+                {!records.length && (
+                  <p className='text-sm text-muted-foreground'>
+                    暂无面试记录。
+                  </p>
+                )}
+              </div>
+              <div className='flex gap-2'>
+                <Button
+                  variant='outline'
+                  disabled={busy || !selectedRecords.length}
+                  onClick={() => void manageRecords('export')}
+                >
+                  导出所选
+                </Button>
+                <Button
+                  variant='destructive'
+                  disabled={busy || !selectedRecords.length}
+                  onClick={() => void manageRecords('clear')}
+                >
+                  清理所选
+                </Button>
+              </div>
               <Button
                 variant='outline'
                 onClick={() => void backup()}

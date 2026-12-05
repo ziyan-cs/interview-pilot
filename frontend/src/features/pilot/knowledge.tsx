@@ -21,11 +21,30 @@ import {
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Main } from '@/components/layout/main'
-import { type Source, json, request } from './api'
+import { apiBase, type Interviewer, type Source, json, request } from './api'
 import { roles, type RoleId } from './demo-data'
 import { KnowledgeTable } from './knowledge-table'
 import { PageTitle, PilotHeader } from './shared'
 
+type Retrieved = {
+  id: string
+  title: string
+  content: string
+  root: string
+  path: string
+  line: number
+  matched_terms: string[]
+  score: number
+}
+type WorkspaceSource = {
+  id: string
+  root: string
+  roles: string[]
+  interviewers: string[]
+  enabled: boolean
+  available: boolean
+  indexed_files: number
+}
 type FileItem = {
   path: string
   title: string
@@ -109,6 +128,7 @@ export function Knowledge() {
     path: string
     content: string
     digest: string
+    root?: string
   } | null>(null)
   const [index, setIndex] = useState<IndexResult | null>(null)
   const [busy, setBusy] = useState('')
@@ -117,6 +137,11 @@ export function Knowledge() {
   const [role, setRole] = useState<RoleId>('cpp')
   const [local, setLocal] = useState<Source[]>([])
   const [builtin, setBuiltin] = useState<Source[]>([])
+  const [sources, setSources] = useState<WorkspaceSource[]>([])
+  const [interviewers, setInterviewers] = useState<Interviewer[]>([])
+  const [sourceEdit, setSourceEdit] = useState<WorkspaceSource | null>(null)
+  const [retrieved, setRetrieved] = useState<Retrieved[]>([])
+  const [retrievalPerson, setRetrievalPerson] = useState('all')
   useEffect(() => {
     let live = true
     void request<Source[]>(`/knowledge/items?role_id=${role}`)
@@ -140,18 +165,26 @@ export function Knowledge() {
     setAllowed(c.allowed_root)
     setFiles(f)
     setReview(r)
+    const [sourceItems, people] = await Promise.all([
+      request<WorkspaceSource[]>('/workspace/sources').catch(() => []),
+      request<Interviewer[]>('/interviewers').catch(() => []),
+    ])
+    setSources(sourceItems)
+    setInterviewers(people)
   }
   useEffect(() => {
     void refresh().catch((e: unknown) =>
       setError(e instanceof Error ? e.message : '加载失败')
     )
-    if (params.path) void open(params.path, params.line)
+    if (params.path) void open(params.path, params.line, params.root)
   }, [])
-  async function open(path: string, line?: number) {
+  async function open(path: string, line?: number, sourceRoot?: string) {
     setError('')
     try {
       setSelected(
-        await request(`/workspace/file?path=${encodeURIComponent(path)}`)
+        await request(
+          `/workspace/file?path=${encodeURIComponent(path)}${sourceRoot ? `&root=${encodeURIComponent(sourceRoot)}` : ''}`
+        )
       )
       if (line)
         setTimeout(() => {
@@ -164,6 +197,114 @@ export function Knowledge() {
         }, 100)
     } catch (e) {
       setError(e instanceof Error ? e.message : '读取失败')
+    }
+  }
+  async function saveSource(source: WorkspaceSource) {
+    setBusy('保存来源')
+    setError('')
+    try {
+      await request(
+        source.id ? `/workspace/sources/${source.id}` : '/workspace/sources',
+        {
+          ...json({
+            path: source.root,
+            roles: source.roles,
+            interviewers: source.interviewers,
+            enabled: source.enabled,
+          }),
+          method: source.id ? 'PUT' : 'POST',
+        }
+      )
+      setSourceEdit(null)
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '保存失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  async function toggleSource(source: WorkspaceSource) {
+    setBusy('更新来源')
+    setError('')
+    try {
+      await request(
+        `/workspace/sources/${source.id}/state`,
+        json({ enabled: !source.enabled })
+      )
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '更新失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  async function removeSource(source: WorkspaceSource) {
+    if (!window.confirm('移除该来源配置？原文件与索引不会被删除。')) return
+    setBusy('移除来源')
+    setError('')
+    try {
+      await request(`/workspace/sources/${source.id}`, { method: 'DELETE' })
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '移除失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  async function selectSource(source: WorkspaceSource) {
+    setBusy('切换目录')
+    setError('')
+    try {
+      await request('/workspace/config', json({ path: source.root }))
+      setSelected(null)
+      setResults([])
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '切换失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  async function importFolder(files: FileList | null) {
+    if (!files?.length) return
+    const markdown = Array.from(files).filter((file) =>
+      file.name.toLowerCase().endsWith('.md')
+    )
+    if (!markdown.length) {
+      setError('所选文件夹没有 Markdown 文件。')
+      return
+    }
+    if (
+      !window.confirm(
+        `将复制 ${markdown.length} 个 Markdown 文件到项目本地知识目录，原文件不变。是否继续？`
+      )
+    )
+      return
+    setBusy('导入目录')
+    setError('')
+    setNotice('')
+    try {
+      const data = new FormData()
+      data.append('confirm', 'true')
+      for (const file of markdown)
+        data.append('files', file, file.webkitRelativePath || file.name)
+      const response = await fetch(`${apiBase}/api/v1/workspace/import`, {
+        method: 'POST',
+        body: data,
+      })
+      const result = await response.json()
+      if (!response.ok)
+        throw new Error(result?.detail || result?.error?.message || '导入失败')
+      await request('/workspace/config', json({ path: result.root }))
+      setRoot(result.root)
+      setSelected(null)
+      setResults([])
+      await refresh()
+      setNotice(`已复制 ${result.files} 个文件，请建立索引。`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '导入失败')
+    } finally {
+      setBusy('')
     }
   }
   async function saveRoot() {
@@ -219,6 +360,32 @@ export function Knowledge() {
       setLocal(b)
     } catch (e) {
       setError(e instanceof Error ? e.message : '搜索失败')
+    } finally {
+      setBusy('')
+    }
+  }
+  async function runRetrieval() {
+    if (!query.trim()) return
+    setBusy('检索')
+    setError('')
+    try {
+      const [builtinItems, customItems] = await Promise.all([
+        request<Source[]>(
+          `/knowledge/search?role_id=${role}&q=${encodeURIComponent(query)}&limit=10`
+        ),
+        request<Retrieved[]>(
+          '/workspace/retrieve',
+          json({
+            role_id: role,
+            interviewer_id: retrievalPerson === 'all' ? null : retrievalPerson,
+            query,
+          })
+        ),
+      ])
+      setLocal(builtinItems)
+      setRetrieved(customItems)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '检索失败')
     } finally {
       setBusy('')
     }
@@ -307,12 +474,194 @@ export function Knowledge() {
         </div>
         <Tabs defaultValue='explorer'>
           <TabsList>
-            <TabsTrigger value='sources'>Sources</TabsTrigger>
-            <TabsTrigger value='explorer'>Explorer</TabsTrigger>
-            <TabsTrigger value='retrieval'>Retrieval</TabsTrigger>
+            <TabsTrigger value='sources'>知识来源</TabsTrigger>
+            <TabsTrigger value='explorer'>文档浏览</TabsTrigger>
+            <TabsTrigger value='retrieval'>检索测试</TabsTrigger>
           </TabsList>
           <TabsContent value='sources' className='space-y-4'>
             <p className='text-sm'>内置岗位知识 · 随项目提供</p>
+            <Button
+              variant='outline'
+              disabled={!root || !!busy}
+              onClick={() =>
+                setSourceEdit({
+                  id: '',
+                  root,
+                  roles: ['cpp', 'web'],
+                  interviewers: [],
+                  enabled: true,
+                  available: true,
+                  indexed_files: 0,
+                })
+              }
+            >
+              关联当前目录
+            </Button>
+            {sources.map((source) => (
+              <div key={source.id} className='rounded border p-3 text-sm'>
+                <p className='break-all'>{source.root}</p>
+                <p>
+                  {!source.available
+                    ? '不可访问'
+                    : source.enabled
+                      ? '启用'
+                      : '已暂停'}{' '}
+                  · 已索引 {source.indexed_files} 个文件 ·{' '}
+                  {source.roles
+                    .map(
+                      (id) => roles.find((item) => item.id === id)?.short || id
+                    )
+                    .join('、')}{' '}
+                  ·{' '}
+                  {source.interviewers.length
+                    ? source.interviewers
+                        .map(
+                          (id) =>
+                            interviewers.find((p) => p.id === id)?.name || id
+                        )
+                        .join('、')
+                    : '全部面试官'}
+                </p>
+                <div className='mt-2 flex flex-wrap gap-2'>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={!!busy || !source.available}
+                    onClick={() => void selectSource(source)}
+                  >
+                    切换目录
+                  </Button>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    onClick={() => setSourceEdit(source)}
+                  >
+                    编辑关联
+                  </Button>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={!!busy || (!source.available && !source.enabled)}
+                    onClick={() => void toggleSource(source)}
+                  >
+                    {source.enabled ? '暂停' : '启用'}
+                  </Button>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={!!busy}
+                    onClick={() => void removeSource(source)}
+                  >
+                    移除
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <Dialog
+              open={sourceEdit !== null}
+              onOpenChange={(open) => {
+                if (!open) setSourceEdit(null)
+              }}
+            >
+              <DialogContent className='max-h-[85vh] overflow-y-auto'>
+                <DialogHeader>
+                  <DialogTitle>知识来源关联</DialogTitle>
+                  <DialogDescription>
+                    只有授权并建立索引的资料才会参与匹配，发送模型前逐条确认。
+                  </DialogDescription>
+                </DialogHeader>
+                {sourceEdit && (
+                  <div className='space-y-3'>
+                    <Input
+                      aria-label='知识来源目录'
+                      value={sourceEdit.root}
+                      onChange={(event) =>
+                        setSourceEdit({
+                          ...sourceEdit,
+                          root: event.target.value,
+                        })
+                      }
+                    />
+                    <p className='text-sm text-muted-foreground'>
+                      更换目录后请授权并重新建立索引。
+                    </p>
+                    <p className='text-sm font-medium'>适用岗位</p>
+                    {roles.map((item) => (
+                      <label
+                        key={item.id}
+                        className='flex items-center gap-2 text-sm'
+                      >
+                        <input
+                          type='checkbox'
+                          checked={sourceEdit.roles.includes(item.id)}
+                          onChange={(e) =>
+                            setSourceEdit({
+                              ...sourceEdit,
+                              roles: e.target.checked
+                                ? [...sourceEdit.roles, item.id]
+                                : sourceEdit.roles.filter(
+                                    (id) => id !== item.id
+                                  ),
+                            })
+                          }
+                        />
+                        {item.short}
+                      </label>
+                    ))}
+                    <p className='text-sm font-medium'>
+                      适用面试官（不选表示全部）
+                    </p>
+                    {interviewers.map((person) => (
+                      <label
+                        key={person.id}
+                        className='flex items-center gap-2 text-sm'
+                      >
+                        <input
+                          type='checkbox'
+                          checked={sourceEdit.interviewers.includes(person.id)}
+                          onChange={(e) =>
+                            setSourceEdit({
+                              ...sourceEdit,
+                              interviewers: e.target.checked
+                                ? [...sourceEdit.interviewers, person.id]
+                                : sourceEdit.interviewers.filter(
+                                    (id) => id !== person.id
+                                  ),
+                            })
+                          }
+                        />
+                        {person.name} · {person.identity}
+                      </label>
+                    ))}
+                    <Button
+                      disabled={!!busy || !sourceEdit.roles.length}
+                      onClick={() => void saveSource(sourceEdit)}
+                    >
+                      保存关联
+                    </Button>
+                  </div>
+                )}
+              </DialogContent>
+            </Dialog>
+
+            <p className='text-sm text-muted-foreground'>
+              文件夹导入会复制 Markdown 文件；关联目录只读原文件。
+            </p>
+            <label className='inline-flex h-9 cursor-pointer items-center rounded-md border px-3 text-sm'>
+              导入文件夹
+              <input
+                className='sr-only'
+                type='file'
+                multiple
+                ref={(node) => {
+                  node?.setAttribute('webkitdirectory', '')
+                }}
+                onChange={(event) => {
+                  void importFolder(event.target.files)
+                  event.target.value = ''
+                }}
+              />
+            </label>
             <p className='text-sm'>
               Markdown 知识目录 · {files.length} 个索引文件
             </p>
@@ -342,8 +691,8 @@ export function Knowledge() {
                   </Button>
                 </div>
                 <p className='mt-1 text-xs text-muted-foreground'>
-                  额外允许范围：{allowed || '加载中'}；其他目录需设置
-                  KNOWLEDGE_ALLOWED_ROOT 并重启后端。
+                  预配置范围：{allowed || '加载中'}
+                  ；也可在系统设置中授权其他本地目录。
                 </p>
               </DialogContent>
             </Dialog>
@@ -474,7 +823,7 @@ export function Knowledge() {
                       </h2>
                       <a
                         className='shrink-0 text-sm underline'
-                        href={`/knowledge?path=${encodeURIComponent(selected.path)}`}
+                        href={`/knowledge?path=${encodeURIComponent(selected.path)}&root=${encodeURIComponent(selected.root || root)}`}
                         target='_blank'
                         rel='noreferrer'
                       >
@@ -564,7 +913,7 @@ export function Knowledge() {
               className='flex gap-2'
               onSubmit={(event) => {
                 event.preventDefault()
-                void find()
+                void runRetrieval()
               }}
             >
               <Input
@@ -588,6 +937,22 @@ export function Knowledge() {
                   ))}
                 </SelectContent>
               </Select>
+              <Select
+                value={retrievalPerson}
+                onValueChange={setRetrievalPerson}
+              >
+                <SelectTrigger aria-label='检索面试官' className='w-36'>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='all'>不限面试官</SelectItem>
+                  {interviewers.map((person) => (
+                    <SelectItem key={person.id} value={person.id}>
+                      {person.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Button disabled={!!busy || !query.trim()}>检索</Button>
             </form>
             {local.map((item) => (
@@ -595,9 +960,27 @@ export function Knowledge() {
                 <p className='font-medium'>{item.title}</p>
                 <p className='whitespace-pre-wrap'>{item.content}</p>
                 <p className='text-muted-foreground'>{item.source}</p>
+                {item.document_path && (
+                  <p className='text-muted-foreground'>
+                    {item.document_path} · 第 {item.line} 行 · 匹配分{' '}
+                    {item.score}
+                  </p>
+                )}
               </div>
             ))}
-            {!local.length && (
+            {retrieved.map((item) => (
+              <div key={item.id} className='rounded border p-3 text-sm'>
+                <p className='font-medium'>{item.title}</p>
+                <p className='whitespace-pre-wrap'>{item.content}</p>
+                <p className='break-all text-muted-foreground'>
+                  {item.root} / {item.path} · 第 {item.line} 行
+                </p>
+                <p className='text-muted-foreground'>
+                  匹配：{item.matched_terms.join('、')} · 匹配分 {item.score}
+                </p>
+              </div>
+            ))}
+            {!local.length && !retrieved.length && (
               <p className='text-sm text-muted-foreground'>暂无检索结果。</p>
             )}
           </TabsContent>

@@ -9,10 +9,11 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from pathlib import Path
 from urllib.parse import urlparse
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, UploadFile, File
 from fastapi.responses import FileResponse
 from sqlalchemy.engine import make_url
 from pydantic import BaseModel, Field
+from typing import Literal
 from app import config, llm, voice
 
 PATH = Path(os.environ.get('INTERVIEW_SETTINGS_PATH') or config.ROOT / '.env.runtime')
@@ -51,6 +52,9 @@ def apply(data):
     if 'model' in data: config.MODEL=data['model']
     if 'timeout' in data: config.REQUEST_TIMEOUT=data['timeout']
     if 'max_followups' in data: config.MAX_FOLLOWUPS=data['max_followups']
+    if 'default_difficulty' in data: config.DEFAULT_DIFFICULTY=data['default_difficulty']
+    if 'default_question_count' in data: config.DEFAULT_QUESTION_COUNT=data['default_question_count']
+    if 'voice_model_path' in data: voice.set_model_dir(data['voice_model_path'])
 
 def save(data):
     PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -70,13 +74,17 @@ class SettingsIn(BaseModel):
     model: str
     timeout: int = Field(ge=5,le=300)
     max_followups: int = Field(ge=0,le=5)
+    default_difficulty: Literal['any','基础','中等','进阶'] | None = None
+    default_question_count: int | None = Field(default=None,ge=4,le=20)
+    voice_model_path: str | None = Field(default=None,max_length=2000)
 
 class ConnectionResult(BaseModel):
     ok: bool
 
 def public():
-    return {'api_key_set':bool(config.API_KEY),'model':config.MODEL,'models':MODELS,
+    return {'api_key_set':bool(config.API_KEY),'api_key_mask':'********' if config.API_KEY else None,'model':config.MODEL,'models':MODELS,
         'timeout':config.REQUEST_TIMEOUT,'max_followups':config.MAX_FOLLOWUPS,
+        'default_difficulty':config.DEFAULT_DIFFICULTY or 'any','default_question_count':config.DEFAULT_QUESTION_COUNT,
         'voice':{'model_path':str(voice.MODEL_DIR), 'available':(voice.MODEL_DIR/'model.int8.onnx').is_file() and (voice.MODEL_DIR/'tokens.txt').is_file()}}
 
 @router.get('')
@@ -89,8 +97,23 @@ def put_settings(request: Request, body: SettingsIn):
     guard(request)
     if body.model not in MODELS: raise HTTPException(422,'不支持的模型')
     if body.api_key is not None and ('\n' in body.api_key or '\r' in body.api_key): raise HTTPException(422,'密钥格式无效')
-    data={'api_key':config.API_KEY if body.api_key is None or body.api_key=='' else body.api_key.strip(), 'model':body.model,'timeout':body.timeout,'max_followups':body.max_followups}
+    path=voice.MODEL_DIR
+    if body.voice_model_path is not None:
+        try:
+            path=Path(body.voice_model_path).expanduser().resolve(strict=True)
+            if not path.is_dir(): raise ValueError()
+        except (OSError,ValueError): raise HTTPException(422,'语音模型目录不存在') from None
+    data={'api_key':config.API_KEY if body.api_key is None or body.api_key=='' else body.api_key.strip(), 'model':body.model,'timeout':body.timeout,'max_followups':body.max_followups,
+          'default_difficulty':config.DEFAULT_DIFFICULTY if body.default_difficulty is None else (None if body.default_difficulty=='any' else body.default_difficulty),
+          'default_question_count':body.default_question_count if body.default_question_count is not None else config.DEFAULT_QUESTION_COUNT,
+          'voice_model_path':str(path)}
     save(data)
+    return public()
+
+@router.delete('/api-key')
+def clear_api_key(request: Request):
+    guard(request)
+    save({'api_key':'','model':config.MODEL,'timeout':config.REQUEST_TIMEOUT,'max_followups':config.MAX_FOLLOWUPS,'default_difficulty':config.DEFAULT_DIFFICULTY,'default_question_count':config.DEFAULT_QUESTION_COUNT,'voice_model_path':str(voice.MODEL_DIR)})
     return public()
 
 @router.post('/test')
@@ -101,6 +124,19 @@ def test_connection(request: Request):
     except llm.ModelError as exc:
         raise HTTPException(503,str(exc)) from exc
     return {'ok':True}
+
+@router.post('/voice-test')
+async def voice_test(request: Request, audio: UploadFile = File(...)):
+    guard(request)
+    try: data=await audio.read(voice.MAX_BYTES+1)
+    finally: await audio.close()
+    if len(data)>voice.MAX_BYTES: raise HTTPException(413,'音频超过大小限制')
+    try:
+        from starlette.concurrency import run_in_threadpool
+        transcript,_=await run_in_threadpool(voice.transcribe,data)
+    except voice.VoiceUnavailable as exc: raise HTTPException(503,str(exc)) from exc
+    except voice.VoiceError as exc: raise HTTPException(422,str(exc)) from exc
+    return {'text':transcript}
 
 @router.post('/backup')
 def backup(request: Request):
@@ -134,3 +170,43 @@ def download_backup(name: str, request: Request):
     path=BACKUPS/name
     if BACKUPS.is_symlink() or path.is_symlink() or not path.is_file(): raise HTTPException(404,'备份不存在')
     return FileResponse(path,media_type='application/vnd.sqlite3',filename=name)
+
+class DataSelection(BaseModel):
+    interview_ids: list[str] = Field(min_length=1,max_length=100)
+    confirm: str = ''
+
+
+def selected_data(db, ids):
+    from sqlalchemy import select
+    from app.models import Interview, Message, Report, Transcription
+    found=list(db.scalars(select(Interview).where(Interview.id.in_(ids))))
+    if len(found)!=len(set(ids)): raise HTTPException(404,'所选面试不存在')
+    def row(item):
+        return {column.name:(value.isoformat() if hasattr(value,'isoformat') else value) for column in item.__table__.columns for value in [getattr(item,column.name)]}
+    return {'interviews':[row(item) for item in found],
+            'messages':[row(item) for item in db.scalars(select(Message).where(Message.interview_id.in_(ids)))],
+            'reports':[row(item) for item in db.scalars(select(Report).where(Report.interview_id.in_(ids)))],
+            'transcriptions':[row(item) for item in db.scalars(select(Transcription).where(Transcription.interview_id.in_(ids)))]}
+
+@router.post('/data/export')
+def export_data(request:Request,body:DataSelection):
+    from app.database import Session
+    guard(request)
+    with Session() as db: return selected_data(db,body.interview_ids)
+
+@router.post('/data/clear')
+def clear_data(request:Request,body:DataSelection):
+    from sqlalchemy import select, delete, text
+    from app.database import Session
+    from app.models import Interview, Message, Report, Transcription
+    guard(request)
+    if body.confirm != '确认清理': raise HTTPException(400,'需要明确输入确认清理')
+    with Session.begin() as db:
+        db.execute(text('BEGIN IMMEDIATE'))
+        data=selected_data(db,body.interview_ids)
+        if any(item['pending_request'] for item in data['interviews']): raise HTTPException(409,'所选面试正在处理请求')
+        if any(item['status']=='generating' for item in data['reports']): raise HTTPException(409,'所选报告正在生成')
+        backup_result=backup(request)
+        for model in (Message,Report,Transcription): db.execute(delete(model).where(model.interview_id.in_(body.interview_ids)))
+        db.execute(delete(Interview).where(Interview.id.in_(body.interview_ids)))
+    return {'deleted':len(data['interviews']),'backup':backup_result['name']}
