@@ -125,7 +125,7 @@ Knowledge 保留项目岗位知识检索，并支持只读浏览 Markdown。默�
 INTERVIEW_BACKEND_PORT=18080 INTERVIEW_FRONTEND_PORT=18081 ./scripts/start-uv.sh
 ```
 
-PowerShell 中可先设置 `$env:INTERVIEW_BACKEND_PORT = '18080'` 和 `$env:INTERVIEW_FRONTEND_PORT = '18081'`。设置 `INTERVIEW_NO_BROWSER=1` 可不自动打开浏览器；自动打开失败时访问脚本打印的地址。NixOS 脚本自动查找 `libstdc++` 和 `zlib`，缺失时需先安装运行库。
+PowerShell 中可先设置 `$env:INTERVIEW_BACKEND_PORT = '18080'` 和 `$env:INTERVIEW_FRONTEND_PORT = '18081'`。设置 `INTERVIEW_NO_BROWSER=1` 可不自动打开浏览器；自动打开失败时访问脚本打印的地址。NixOS 脚本自动查找 `libstdc++` 和 `zlib`，缺失时需先安装运行库。 启动时会自动执行数据库迁移；升级前请备份数据库。兼容迁移会补齐部分旧数据库缺失的题库字段，保留原有记录。若启动失败，请查看终端中后端输出的具体异常。
 
 ### 手动启动
 
