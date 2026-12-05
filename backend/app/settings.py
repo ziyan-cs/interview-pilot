@@ -64,7 +64,8 @@ def save(data):
     PATH.parent.mkdir(parents=True, exist_ok=True)
     fd,name=tempfile.mkstemp(prefix='.env.runtime-',dir=PATH.parent)
     try:
-        os.fchmod(fd,0o600)
+        if hasattr(os, 'fchmod'):
+            os.fchmod(fd,0o600)
         with os.fdopen(fd,'w',encoding='utf-8') as stream:
             json.dump(data,stream,ensure_ascii=False)
             stream.flush(); os.fsync(stream.fileno())

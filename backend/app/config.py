@@ -10,7 +10,7 @@ legacy_env = ROOT / '.env'
 runtime_env = RUNTIME / 'config' / '.env'
 if legacy_env.exists() and runtime_env.exists():
     raise RuntimeError('检测到旧版和 runtime 配置同时存在，请先明确保留哪一份。')
-CONFIG = {**dotenv_values(legacy_env if legacy_env.exists() else runtime_env), **os.environ}
+CONFIG = {**dotenv_values(legacy_env if legacy_env.exists() else runtime_env, encoding='utf-8'), **os.environ}
 legacy_db = ROOT / 'interview.db'
 runtime_db = RUNTIME / 'db' / 'interview.db'
 if legacy_db.exists() and runtime_db.exists() and not CONFIG.get('DATABASE_URL'):

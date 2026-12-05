@@ -13,9 +13,15 @@ import venv
 import webbrowser
 
 ROOT = Path(__file__).resolve().parent
+os.environ.setdefault('PYTHONUTF8', '1')
+os.environ.setdefault('PYTHONIOENCODING', 'utf-8')
 
 
 def main():
+    if os.name == 'nt':
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, 'reconfigure'):
+                stream.reconfigure(encoding='utf-8', errors='strict')
     if sys.version_info < (3, 12):
         print('需要 Python 3.12 或更高版本。', file=sys.stderr); return 1
     if not (ROOT / 'frontend/dist/index.html').is_file():
@@ -26,23 +32,35 @@ def main():
     try:
         port = int(os.getenv('INTERVIEW_PORT', '8000'))
         if not 1 <= port <= 65535: raise ValueError()
-        with socket.socket() as sock: sock.bind(('127.0.0.1', port))
-    except (ValueError, OSError):
-        print('端口无效或已占用；可设置 INTERVIEW_PORT 后重试。', file=sys.stderr); return 1
+        with socket.socket() as sock:
+            if os.name != 'nt': sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(('127.0.0.1', port))
+    except (ValueError, OSError) as exc:
+        print(f'端口无效、已占用或无法绑定（{exc}）；可设置 INTERVIEW_PORT 后重试。', file=sys.stderr); return 1
     envdir = ROOT / '.venv'
     python = envdir / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
     if not python.is_file():
         print('正在创建虚拟环境；首次安装依赖需要网络。', flush=True)
         venv.EnvBuilder(with_pip=True).create(envdir)
-    requirements = ROOT / 'backend/requirements.txt'
+    requirements = ROOT / 'backend/requirements-runtime.txt'
+    constraints = ROOT / 'backend/requirements.txt'
     marker = envdir / '.interview-requirements.sha256'
-    digest = hashlib.sha256(requirements.read_bytes()).hexdigest()
-    probe = subprocess.run([str(python), '-c', 'import fastapi,uvicorn,sqlalchemy,alembic,dotenv,multipart,numpy,sherpa_onnx,httpx'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if probe.returncode or not marker.is_file() or marker.read_text().strip() != digest:
+    digest = hashlib.sha256(requirements.read_bytes() + constraints.read_bytes()).hexdigest()
+    probe_code = """import importlib.metadata as m, pathlib, sys
+for line in pathlib.Path(sys.argv[1]).read_text(encoding='utf-8').splitlines():
+    line = line.strip()
+    if not line or line.startswith(('#', '-')): continue
+    name, version = line.split('==')
+    if m.version(name.split('[')[0]) != version: raise SystemExit(1)
+import fastapi, uvicorn, sqlalchemy, alembic, dotenv, multipart, numpy, sherpa_onnx, httpx
+"""
+    probe = subprocess.run([str(python), '-c', probe_code, str(requirements)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    check = subprocess.run([str(python), '-m', 'pip', 'check'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) if not probe.returncode else None
+    if probe.returncode or check.returncode:
         print('正在检查并安装 Python 依赖，首次安装需要网络。', flush=True)
         if subprocess.call([str(python), '-m', 'pip', 'install', '-r', str(requirements)]) != 0:
             print('依赖安装失败，请检查网络后重试。', file=sys.stderr); return 1
-        marker.write_text(digest, encoding='ascii')
+    marker.write_text(digest, encoding='ascii')
     model = ROOT / 'resources/models/sensevoice'
     if not ((model / 'model.int8.onnx').is_file() and (model / 'tokens.txt').is_file()):
         print('未检测到默认 SenseVoice 模型；文字面试可用，语音需先配置模型目录。', flush=True)

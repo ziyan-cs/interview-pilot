@@ -20,7 +20,9 @@ Windows 可使用 `py -3.12 start.py`。启动器会创建项目虚拟环境、�
 
 首次打开后，在 **Local Workspace → 系统设置 → 模型服务** 中填写自己的 DeepSeek API Key。模型调用需要网络，可能产生费用。语音模型需单独获取，文字面试无需模型权重；安装方法与许可见[启动说明](docs/submission/startup.md)。
 
-> 发行版仍在验收中：旧目录结构的预发行包已在全新虚拟环境、无 Node 和无 pip 缓存条件下启动；新目录结构的独立安装测试因依赖下载超时而中断，尚不能宣称最终发行包通过验收。Windows 尚未实测。
+> 发行版仍在验收中：021 阶段在 Linux 独立中文路径、全新虚拟环境及无 pip 缓存下验证了安装、启动、初始化和部分 HTTP 入口；正式包、完整业务流程和 Windows 尚未完成验收。
+
+发行运行依赖为 [requirements-runtime.txt](backend/requirements-runtime.txt)，间接依赖版本受 [requirements.txt](backend/requirements.txt) 约束；后者还包含开发与测试工具。前端开发依赖由 `frontend/` 锁文件管理。首次安装需访问 Python 包源；DeepSeek 请求还需要有效密钥及服务网络。运行期设置含密钥，Windows 不提供 Unix 文件权限保护，请使用受保护的个人账户。
 
 从源码仓库运行时，`frontend/dist` 不随 Git 提交，需要先安装前端开发依赖并构建，再执行上述命令：
 
@@ -88,6 +90,7 @@ flowchart LR
 ## Verification
 
 - 最近一次隔离后端回归 **81 项通过**，覆盖数据迁移、题库、知识授权、对话阶段和语音预览；前端 TypeScript/Vite 构建通过。测试结果见 [019 实施记录](agent-session/019-response.md)。
+- 021 阶段对设置、静态资源、路径和语音执行针对性测试，16 项通过；独立发行预验收及其限制见 [021 记录](agent-session/021-response.md)。
 - 013 阶段记录了 11 次成功的真实模型逻辑调用；018 阶段使用合成回答进行了 8 次真实请求。它们不能证明角色稳定性、语义覆盖或评分质量已通过真人验收。[真实抽查记录](docs/evidence/verification/013-role-live.md)与 [018 结果](docs/evidence/verification/018/)保留了已发现的问题。
 - 使用 SQLite 在线备份和临时副本验证目录迁移；本机数据库迁入 `runtime/` 并经逐表核对。新旧数据库或配置同时存在时会提示冲突，不静默覆盖。
 - Windows、真实麦克风及完整真人面试未实测。语音模型的情感标签不能作为真实情绪、自信度或清晰度评分；超长会话受上下文预算限制。
