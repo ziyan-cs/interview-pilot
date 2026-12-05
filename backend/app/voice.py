@@ -6,7 +6,13 @@ import wave
 from pathlib import Path
 from app.config import ROOT, CONFIG
 
-MODEL_DIR = Path(CONFIG.get('ASR_MODEL_DIR') or ROOT / '.models' / 'sensevoice')
+def compatible_model_dir(path):
+    target=Path(path).expanduser()
+    if target.resolve()==(ROOT/'.models'/'sensevoice').resolve():
+        return ROOT/'resources'/'models'/'sensevoice'
+    return target
+
+MODEL_DIR = compatible_model_dir(CONFIG.get('ASR_MODEL_DIR') or ROOT / 'resources' / 'models' / 'sensevoice')
 MAX_BYTES = 24 * 1024 * 1024
 MAX_SECONDS = 120
 _model = None
@@ -15,7 +21,7 @@ _lock = threading.Lock()
 def set_model_dir(path):
     global MODEL_DIR, _model
     with _lock:
-        target=Path(path).expanduser()
+        target=compatible_model_dir(path)
         if target != MODEL_DIR:
             MODEL_DIR=target
             _model=None

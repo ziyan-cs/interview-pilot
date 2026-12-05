@@ -16,8 +16,12 @@ from pydantic import BaseModel, Field
 from typing import Literal
 from app import config, llm, voice
 
-PATH = Path(os.environ.get('INTERVIEW_SETTINGS_PATH') or config.ROOT / '.env.runtime')
-BACKUPS = Path(os.environ.get('INTERVIEW_BACKUP_DIR') or config.ROOT / '.backups')
+legacy_settings = config.ROOT / '.env.runtime'
+runtime_settings = config.RUNTIME / 'config' / 'settings.json'
+if not os.environ.get('INTERVIEW_SETTINGS_PATH') and legacy_settings.exists() and runtime_settings.exists():
+    raise RuntimeError('检测到旧版和 runtime 本机设置同时存在，请先明确使用哪一份。')
+PATH = Path(os.environ.get('INTERVIEW_SETTINGS_PATH') or (legacy_settings if legacy_settings.exists() else runtime_settings))
+BACKUPS = Path(os.environ.get('INTERVIEW_BACKUP_DIR') or (config.ROOT / '.backups' if (config.ROOT / '.backups').exists() else config.RUNTIME / 'backups'))
 MODELS = ('deepseek-flash', 'deepseek-chat', 'deepseek-reasoner')
 router = APIRouter(prefix='/api/v1/settings', tags=['系统设置'])
 

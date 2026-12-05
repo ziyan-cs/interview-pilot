@@ -4,8 +4,20 @@ from dotenv import dotenv_values
 
 BACKEND = Path(__file__).resolve().parent.parent
 ROOT = BACKEND.parent
-CONFIG = {**dotenv_values(ROOT / '.env'), **os.environ}
-DATABASE_URL = CONFIG.get('DATABASE_URL', f"sqlite:///{ROOT / 'interview.db'}")
+RESOURCES = ROOT / 'resources'
+RUNTIME = ROOT / 'runtime'
+legacy_env = ROOT / '.env'
+runtime_env = RUNTIME / 'config' / '.env'
+if legacy_env.exists() and runtime_env.exists():
+    raise RuntimeError('检测到旧版和 runtime 配置同时存在，请先明确保留哪一份。')
+CONFIG = {**dotenv_values(legacy_env if legacy_env.exists() else runtime_env), **os.environ}
+legacy_db = ROOT / 'interview.db'
+runtime_db = RUNTIME / 'db' / 'interview.db'
+if legacy_db.exists() and runtime_db.exists() and not CONFIG.get('DATABASE_URL'):
+    raise RuntimeError('检测到旧版和 runtime 数据库同时存在，请明确配置 DATABASE_URL。')
+if not CONFIG.get('DATABASE_URL') and not legacy_db.exists():
+    runtime_db.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+DATABASE_URL = CONFIG.get('DATABASE_URL', f"sqlite:///{legacy_db if legacy_db.exists() else runtime_db}")
 API_KEY = CONFIG.get('DEEPSEEK_API_KEY', '') or ''
 BASE_URL = CONFIG.get('DEEPSEEK_BASE_URL', 'https://api.deepseek.com') or 'https://api.deepseek.com'
 MODEL = CONFIG.get('DEEPSEEK_MODEL', '') or ''

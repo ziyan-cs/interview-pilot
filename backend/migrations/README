@@ -2,7 +2,7 @@ SQLite 迁移由 Alembic 管理，后端启动时自动执行 upgrade head。
 
 012 迁移 c8e1a012 新增 interviewer_profiles，并为 interviews 添加可空 interviewer_id 和 interviewer_snapshot；旧记录保留为无面试官关联，不自动推测归属。六个虚拟角色在服务启动时仅插入缺失项，不覆盖用户编辑。新面试保存完整资料快照；编辑角色不会改写历史。
 
-迁移前请停止正在使用该数据库的服务，使用 SQLite 在线备份或可靠快照备份 interview.db（不要只复制活动中的数据库文件），然后重启后端。可使用根目录 .backups/ 存放本地备份；该目录已被 Git 忽略，可能含个人数据，不应分享或提交。
+迁移前请停止正在使用该数据库的服务，使用 SQLite 在线备份或可靠快照备份 interview.db（不要只复制活动中的数据库文件），然后重启后端。新安装使用 runtime/backups/ 存放本地备份；旧安装可兼容根目录 .backups/。这些目录均被 Git 忽略，可能含个人数据，不应分享或提交。
 
 升级验证：对备份副本设置独立 DATABASE_URL，运行 `PYTHONPATH=backend backend/.venv/bin/python -m alembic -c backend/alembic.ini upgrade head`，检查 `PRAGMA integrity_check`、`PRAGMA foreign_key_check` 和原有记录数量。Windows 的环境变量设置方式不同且尚未验证。
 

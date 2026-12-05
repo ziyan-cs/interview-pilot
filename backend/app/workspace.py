@@ -8,8 +8,13 @@ import stat
 from pathlib import Path
 from app import config
 
-STORE = Path(os.environ.get('INTERVIEW_INDEX_DIR') or config.ROOT / '.knowledge-index')
-PROJECT_ROOT = (config.ROOT / 'knowledge').resolve()
+legacy_store = config.ROOT / '.knowledge-index'
+runtime_store = config.RUNTIME / 'knowledge-index'
+if not os.environ.get('INTERVIEW_INDEX_DIR') and legacy_store.exists() and runtime_store.exists():
+    raise RuntimeError('检测到旧版和 runtime 知识索引同时存在，请先明确保留哪一份。')
+STORE = Path(os.environ.get('INTERVIEW_INDEX_DIR') or (legacy_store if legacy_store.exists() else runtime_store))
+PROJECT_ROOT = (config.RESOURCES / 'knowledge').resolve()
+IMPORT_ROOT = (config.RUNTIME / 'imports').resolve()
 ALLOWED = Path(config.CONFIG.get('KNOWLEDGE_ALLOWED_ROOT') or PROJECT_ROOT).expanduser().resolve()
 def authorized_roots():
     with db() as conn:
@@ -28,7 +33,7 @@ def revoked_roots():
 def permitted(p, grants=None, denials=None):
     p=Path(p)
     if p==PROJECT_ROOT: return True
-    grants=grants if grants is not None else [ALLOWED,PROJECT_ROOT,*authorized_roots()]
+    grants=grants if grants is not None else [ALLOWED,PROJECT_ROOT,IMPORT_ROOT,*authorized_roots()]
     denials=denials if denials is not None else revoked_roots()
     candidates=[(len(base.parts),True) for base in grants if p.is_relative_to(base)]
     candidates.extend((len(base.parts),False) for base in denials if p.is_relative_to(base))
@@ -57,7 +62,7 @@ def revoke_root(path):
     remaining=[p for p in roots if p != target]
     denied=revoked_roots()
     if target not in denied: denied.append(target)
-    permitted_after=permitted(current,[ALLOWED,PROJECT_ROOT,*remaining],denied)
+    permitted_after=permitted(current,[ALLOWED,PROJECT_ROOT,IMPORT_ROOT,*remaining],denied)
     with db() as conn:
         conn.execute("INSERT OR REPLACE INTO settings VALUES ('authorized_roots',?)",(json.dumps([str(p) for p in remaining],ensure_ascii=False),))
         conn.execute("INSERT OR REPLACE INTO settings VALUES ('revoked_roots',?)",(json.dumps([str(p) for p in denied],ensure_ascii=False),))
@@ -70,7 +75,7 @@ MAX_FILE = 2 * 1024 * 1024
 
 @contextmanager
 def db():
-    STORE.mkdir(exist_ok=True)
+    STORE.mkdir(mode=0o700,parents=True,exist_ok=True)
     conn=sqlite3.connect(STORE/'workspace.sqlite3')
     conn.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
     conn.execute('CREATE TABLE IF NOT EXISTS files (root TEXT, path TEXT, digest TEXT, size INTEGER, title TEXT, PRIMARY KEY(root,path))')
@@ -86,6 +91,27 @@ def db():
             yield conn
     finally:
         conn.close()
+
+
+def migrate_legacy_project_paths():
+    """只重定位原项目内置知识路径；索引记录和用户授权不丢弃。"""
+    old=(config.ROOT/'knowledge').resolve()
+    new=(config.RESOURCES/'knowledge').resolve()
+    def mapped(value):
+        try: return str(new / Path(value).relative_to(old))
+        except ValueError: return value
+    with db() as conn:
+        for key,value in conn.execute("SELECT key,value FROM settings WHERE key IN ('root','authorized_roots','revoked_roots')").fetchall():
+            if key=='root': updated=mapped(value)
+            else:
+                values=json.loads(value)
+                updated=json.dumps([mapped(item) for item in values],ensure_ascii=False)
+            if updated!=value: conn.execute('UPDATE settings SET value=? WHERE key=?',(updated,key))
+        for table in ('files','grams','review','rag_sources','imported_files'):
+            for (value,) in conn.execute(f'SELECT DISTINCT root FROM {table}').fetchall():
+                updated=mapped(value)
+                if updated!=value:
+                    conn.execute(f'UPDATE {table} SET root=? WHERE root=?',(updated,value))
 
 
 def root():

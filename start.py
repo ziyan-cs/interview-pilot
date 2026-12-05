@@ -43,7 +43,7 @@ def main():
         if subprocess.call([str(python), '-m', 'pip', 'install', '-r', str(requirements)]) != 0:
             print('依赖安装失败，请检查网络后重试。', file=sys.stderr); return 1
         marker.write_text(digest, encoding='ascii')
-    model = ROOT / '.models/sensevoice'
+    model = ROOT / 'resources/models/sensevoice'
     if not ((model / 'model.int8.onnx').is_file() and (model / 'tokens.txt').is_file()):
         print('未检测到默认 SenseVoice 模型；文字面试可用，语音需先配置模型目录。', flush=True)
     url = f'http://127.0.0.1:{port}/'

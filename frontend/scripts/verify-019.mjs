@@ -37,7 +37,7 @@ try {
   })
   const shot = async (name) =>
     page.screenshot({
-      path: `../evidence/verification/018/${name}.png`,
+      path: `../docs/evidence/verification/018/${name}.png`,
       animations: 'disabled',
     })
   await page.addInitScript(() => {

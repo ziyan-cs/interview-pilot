@@ -18,7 +18,7 @@ rubrics = json.loads((ROOT/'data/rubrics.json').read_text(encoding='utf-8'))
 
 def uid(): return uuid.uuid4().hex
 def question_seed():
-    folder=ROOT.parent/'questions'
+    folder=ROOT.parent/'resources'/'questions'
     if not folder.is_dir():
         return json.loads((ROOT/'data/questions.json').read_text(encoding='utf-8'))
     rows=[]
@@ -73,6 +73,7 @@ async def lifespan(app):
     settings.load()
     load_data()
     from app import workspace
+    workspace.migrate_legacy_project_paths()
     # 仅首次初始化项目自带目录，不扫描用户后来选择的外部目录。
     try:
         if workspace.root() == workspace.PROJECT_ROOT and not workspace.files(check=False):

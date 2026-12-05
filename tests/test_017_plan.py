@@ -28,7 +28,7 @@ def test_new_question_enters_matching_special_plan_and_snapshots(client):
 def test_builtin_knowledge_markdown_preserves_ids_and_sources():
     from app import knowledge, config
     for role, folder in [('cpp','cpp-backend'),('web','web-frontend')]:
-        legacy=json.loads((config.ROOT/'knowledge'/folder/'knowledge.json').read_text(encoding='utf-8'))
+        legacy=json.loads((config.RESOURCES/'knowledge'/folder/'knowledge.json').read_text(encoding='utf-8'))
         converted=knowledge.documents(role)
         by_id={d['id']:d for d in converted}
         assert set(by_id)>={d['id'] for d in legacy}
@@ -59,6 +59,7 @@ def test_folder_copy_import_rejects_traversal_and_is_indexable(client, monkeypat
     from app import workspace
     root=tmp_path/'knowledge';root.mkdir()
     monkeypatch.setattr(workspace,'PROJECT_ROOT',root)
+    monkeypatch.setattr(workspace,'IMPORT_ROOT',root/'imports')
     monkeypatch.setattr(workspace,'ALLOWED',root)
     monkeypatch.setattr(workspace,'STORE',tmp_path/'index')
     bad=client.post('/api/v1/workspace/import',data={'confirm':'true'},files=[('files',('../escape.md',b'bad','text/markdown'))])
@@ -90,7 +91,7 @@ def test_markdown_knowledge_actually_enters_model_and_report(client, monkeypatch
     response=client.post('/api/v1/interviews/'+session['id']+'/answers',json={'request_id':'md-rag','question_id':q['id'],'text':'扩容后迭代器失效'})
     assert response.status_code==200
     evidence=next(item for item in calls[-1]['knowledge'] if item['id']=='cpp-vector')
-    assert evidence['document_path']=='knowledge/01-Cpp-Backend/cpp-vector.md' and evidence['line']>0
+    assert evidence['document_path']=='resources/knowledge/01-Cpp-Backend/cpp-vector.md' and evidence['line']>0
     report=client.post('/api/v1/interviews/'+session['id']+'/finish').json()['report']
     assert any(item['id']=='cpp-vector' and item['document_path']==evidence['document_path'] for item in report['knowledge_evidence'])
     from app.models import Question

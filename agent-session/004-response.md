@@ -24,7 +24,7 @@
 | SenseVoice Small ONNX INT8 | 1.06 秒 | 0.16 秒 | 341.8 MiB | 去标点后 0/31 字错误 |
 | Whisper Small INT8，beam 3 | 0.63 秒 | 1.38 秒 | 608.5 MiB | 去标点后 2/31 字错误 |
 
-SenseVoice 对该未标注情绪的样本返回中性标签；没有情绪真值，不能计算情绪准确率。以上仅单样本，不能代表噪声、不同口音或专业词汇表现。Whisper 的 PyAV 19 解码接口不兼容，临时固定 PyAV 16.1.0 后完成测量；NixOS 的预编译依赖需要 `libstdc++` 和 `zlib`，提供 `source scripts/nixos-audio-libs.sh`。模型来源和许可证见 [评估记录](../evidence/verification/004-voice-benchmark.md)：sherpa-onnx 为 Apache-2.0，SenseVoice 权重受 FunASR 单独模型许可约束，需注明来源、作者与模型名并审阅完整条款。
+SenseVoice 对该未标注情绪的样本返回中性标签；没有情绪真值，不能计算情绪准确率。以上仅单样本，不能代表噪声、不同口音或专业词汇表现。Whisper 的 PyAV 19 解码接口不兼容，临时固定 PyAV 16.1.0 后完成测量；NixOS 的预编译依赖需要 `libstdc++` 和 `zlib`，提供 `source scripts/nixos-audio-libs.sh`。模型来源和许可证见 [评估记录](../docs/evidence/verification/004-voice-benchmark.md)：sherpa-onnx 为 Apache-2.0，SenseVoice 权重受 FunASR 单独模型许可约束，需注明来源、作者与模型名并审阅完整条款。
 
 ## 实际验证
 

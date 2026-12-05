@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 
 const port = 18938
-mkdirSync('../evidence/verification/018', { recursive: true })
+mkdirSync('../docs/evidence/verification/018', { recursive: true })
 const server = spawn(
   './node_modules/.bin/vite',
   ['--host', '127.0.0.1', '--port', String(port), '--strictPort'],
@@ -37,7 +37,7 @@ try {
   })
   const shot = async (name) =>
     page.screenshot({
-      path: `../evidence/verification/018/${name}.png`,
+      path: `../docs/evidence/verification/018/${name}.png`,
       animations: 'disabled',
     })
   await page.addInitScript(() => {

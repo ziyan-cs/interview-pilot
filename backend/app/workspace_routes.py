@@ -136,9 +136,9 @@ async def import_folder(request: Request, files: list[UploadFile] = File(...), c
             prepared.append((rel,content))
     finally:
         for upload in files: await upload.close()
-    imports=workspace.PROJECT_ROOT/'imports'
-    imports.mkdir(mode=0o700,exist_ok=True)
-    if imports.is_symlink() or not imports.resolve().is_relative_to(workspace.PROJECT_ROOT): raise HTTPException(400,detail='导入目录不可用')
+    imports=workspace.IMPORT_ROOT
+    imports.mkdir(mode=0o700,parents=True,exist_ok=True)
+    if imports.is_symlink() or imports.resolve()!=imports: raise HTTPException(400,detail='导入目录不可用')
     destination=imports/uuid4().hex
     destination.mkdir(mode=0o700)
     try:

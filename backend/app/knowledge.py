@@ -22,7 +22,7 @@ def documents(role_id):
     folder = {'cpp':'01-Cpp-Backend','web':'02-Web-Frontend'}.get(role_id)
     if not folder: return []
     docs=[]
-    for path in sorted((ROOT/'knowledge'/folder).glob('*.md')):
+    for path in sorted((ROOT/'resources'/'knowledge'/folder).glob('*.md')):
         text=path.read_text(encoding='utf-8')
         meta,content,line=frontmatter.parse(text)
         required=('id','role_id','title','tags','source_type','source')

@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 
 const base = process.env.PREVIEW_URL || 'http://127.0.0.1:4174'
 const output = resolve(
-  process.env.SCREENSHOT_DIR || '../evidence/verification/006-visual'
+  process.env.SCREENSHOT_DIR || '../docs/evidence/verification/006-visual'
 )
 await mkdir(output, { recursive: true })
 const browser = await chromium.launch({

@@ -16,7 +16,7 @@
 - 上游保留的 7 个测试文件共 **59 项通过**，使用本机 Chrome；`lint` 和 `format:check` 通过。这些检查发生在最后一次演示数据调整之前，之后对修改文件运行了 Prettier，并完成最终构建；按用户要求未重复全部测试。
 - `knip` 未通过，报告移除示例页面后保留的上游通用文件和依赖未使用；未为消除提示扩大清理范围。本轮未重复运行后端测试，也未修改后端业务。
 
-截图目录为 `evidence/verification/006-visual/`，例如 [原版 Dashboard](../evidence/verification/006-visual/original-dashboard.png)、[原版 Chats](../evidence/verification/006-visual/original-chats.png)、[移植总览浅色](../evidence/verification/006-visual/dashboard-light.png)、[移植报告深色](../evidence/verification/006-visual/report-dark.png) 和 [手机面试页](../evidence/verification/006-visual/interview-mobile.png)。这些是实际浏览器截图，视觉质量仍由用户验收。
+截图目录为 `evidence/verification/006-visual/`，例如 [原版 Dashboard](../docs/evidence/verification/006-visual/original-dashboard.png)、[原版 Chats](../docs/evidence/verification/006-visual/original-chats.png)、[移植总览浅色](../docs/evidence/verification/006-visual/dashboard-light.png)、[移植报告深色](../docs/evidence/verification/006-visual/report-dark.png) 和 [手机面试页](../docs/evidence/verification/006-visual/interview-mobile.png)。这些是实际浏览器截图，视觉质量仍由用户验收。
 
 ## 启动与未完成事项
 
