@@ -34,6 +34,23 @@ const mentorFocus: Record<string, string> = {
   grace: '沟通表达、职业规划与面试准备',
   marcus: '工程素养、技术决策与综合能力培养',
 }
+function evidenceResultText(value: string) {
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string'))
+      return parsed.map((item) => `• ${item}`).join('\n')
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'feedback' in parsed &&
+      typeof parsed.feedback === 'string'
+    )
+      return parsed.feedback
+  } catch {
+    // Keep legacy plain-text evidence readable as stored.
+  }
+  return value
+}
 
 export function Mentor() {
   const search = useSearch({ from: '/_authenticated/mentor/' })
@@ -315,7 +332,9 @@ export function Mentor() {
                         <div key={i} className='rounded border p-3 text-sm'>
                           <b>面试依据</b>
                           <p>{e.text}</p>
-                          <p>{e.result}</p>
+                          <p className='whitespace-pre-wrap'>
+                            {evidenceResultText(e.result)}
+                          </p>
                           {e.message_id && (
                             <Button
                               variant='ghost'
@@ -338,7 +357,9 @@ export function Mentor() {
                         >
                           <b>{e.kind === 'retest' ? '复测依据' : '练习记录'}</b>
                           <p>{e.text}</p>
-                          <p>{e.result}</p>
+                          <p className='whitespace-pre-wrap'>
+                            {evidenceResultText(e.result)}
+                          </p>
                         </div>
                       ))}
                   </div>

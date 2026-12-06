@@ -1,0 +1,26 @@
+{
+  "classification": "SIMULATED DEMO DATA — not real student history",
+  "simulation_period": "2026-11-30 through 2026-12-06",
+  "model": "deepseek-flash; actual model responses recorded in the isolated app database",
+  "model_request_count": 129,
+  "http_200_count": 129,
+  "other_http_or_transport_errors_in_call_log": 0,
+  "unlogged_failed_attempts_observed": 1,
+  "unlogged_failure_note": "One synthetic training request returned HTTP 503 before the metadata wrapper was running; proxy environment was corrected, then the workflow was retried successfully.",
+  "request_period_utc": {
+    "first": "2026-12-06T03:41:02.674062+00:00",
+    "last": "2026-12-06T04:17:29.611333+00:00"
+  },
+  "token_usage": {
+    "prompt_tokens": 291815,
+    "completion_tokens": 93850,
+    "total_tokens": 385665
+  },
+  "date_provenance": "Business timestamps in the database were assigned to the documented seven-day simulation window; actual model request times are UTC above and per-record where an event timestamp was captured.",
+  "personal_data": "none; all learner responses are synthetic",
+  "audio": "none; no audio or voice metrics in this dataset",
+  "authorization": "User explicitly authorized real DeepSeek use with no fixed maximum for this fictional demo data.",
+  "request_log": "runtime/demo/025/calls.jsonl (local ignored runtime file; metadata only, no prompts, responses, API key, or private notes).",
+  "selected_response_log": "runtime/demo/025/generation.jsonl; sanitized selected synthetic learner turns and actual model replies are bundled separately with the demo dataset.",
+  "usage_note": "Token counts are usage totals from 129 logged HTTP 200 responses; no dollar estimate is inferred."
+}

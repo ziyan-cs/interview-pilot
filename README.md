@@ -2,7 +2,7 @@
 
 面向计算机专业学生的本地 AI 面试训练与学习工具。它结合角色化面试、回答证据、针对性练习和独立复测，帮助用户持续改进。当前支持 C++ 后端和 Web 前端。
 
-[Quick Start](#quick-start) · [Features](#features) · [Architecture](#architecture) · [Competition](#competition) · [Verification](#verification) · [Documentation](#documentation)
+[Quick Start](#quick-start) · [Features](#features) · [Demo](#demo) · [Architecture](#architecture) · [Competition](#competition) · [Verification](#verification) · [Documentation](#documentation)
 
 ![Interview Pilot 面试官与场景页面](docs/screenshots/interview.webp)
 
@@ -22,7 +22,7 @@ Windows 可使用 `py -3.12 start.py`。启动器会创建项目虚拟环境、�
 
 首次打开后，在 **Local Workspace → 系统设置 → 模型服务** 中填写自己的 DeepSeek API Key。模型调用需要网络，可能产生费用。语音模型需单独获取，文字面试无需模型权重；安装方法与许可见[启动说明](docs/submission/startup.md)。
 
-> 024 阶段在 Linux 独立中文路径、全新虚拟环境及无 pip 缓存下验证了启动、初始化和模拟模型业务闭环。Windows、真实麦克风和完整真人面试尚未验收；竞赛 PPT 和演示视频仍需补齐。
+> 024 阶段在 Linux 独立中文路径、全新虚拟环境及无 pip 缓存下验证了启动、初始化和模拟模型业务闭环。025 阶段补充真实模型生成的独立七天演示数据和产品截图；Windows、真实麦克风、手机热点实机访问和完整真人面试尚未验收，PPT 与演示视频仍需补齐。
 
 发行运行依赖为 [requirements-runtime.txt](backend/requirements-runtime.txt)，间接依赖版本受 [requirements.txt](backend/requirements.txt) 约束；后者还包含开发与测试工具。前端开发依赖由 `frontend/` 锁文件管理。首次安装需访问 Python 包源；DeepSeek 请求还需要有效密钥及服务网络。运行期设置含密钥，Windows 不提供 Unix 文件权限保护，请使用受保护的个人账户。
 
@@ -63,6 +63,25 @@ python start.py
 
 **语音与复盘。** SenseVoice 在本地转写录音，用户可编辑后主动发送。报告依据真实回答展示综合评价、能力维度、逐题复盘和建议；Growth 只比较条件相同的完整面试，单次报告作为基线。
 
+## Demo
+
+本项目提供一套明确标记为**虚拟学生演示数据**的七天样本，覆盖 Mentor、Interview、Reports、Growth、知识库和岗位题库。示例会话由 DeepSeek 实际响应生成，数据库中的业务时间映射至 2026-11-30 至 2026-12-06；实际模型请求日期与来源记录在 [025 模型调用摘要](agent-session/025-z-01-model-call-summary.json)。该数据不代表真实用户历史，不含录音或语音指标。
+
+- [11 张 1920×1080 产品截图及 PPT 用途索引](docs/screenshots/README.md)
+- [推荐演示顺序与记录定位](docs/submission/demo-guide.md)
+- [独立演示数据库包](docs/submission/025-demo-dataset.zip)：需主动导入，不会进入正式空白数据库。
+
+[Overview](docs/screenshots/01-overview.png) · [Interview](docs/screenshots/05-interview-conversation.png) · [Report](docs/screenshots/06-report-overview.png)
+
+![Interview Pilot Overview](docs/screenshots/01-overview.png)
+
+```bash
+python scripts/demo/import-025.py
+python scripts/demo/start-025.py
+```
+
+手机与电脑连接同一热点时，可用 `INTERVIEW_HOST=0.0.0.0` 启动演示服务，并在手机访问电脑热点网卡的 IPv4 地址。详细命令见[热点演示说明](docs/submission/startup.md)。PPT 和录屏视频目前尚未制作。
+
 ## Architecture
 
 ```mermaid
@@ -100,6 +119,7 @@ flowchart LR
 - 022 阶段的模拟模型测试与局限见 [022 记录](agent-session/022-response.md)；本轮未使用付费模型或进行真人验收。
 - 023 阶段隔离后端全量回归 **88 项通过**，之后针对导师历史兼容调整的专项测试通过；前端构建通过。模拟模型与未完成项见 [023 记录](agent-session/023-response.md)。
 - 024 阶段后端全量回归 **88 项通过**，前端构建及独立目录模拟模型闭环通过；实际环境与未验收事项见 [024 记录](agent-session/024-response.md)。
+- 025 阶段使用独立演示数据库完成 Mentor、面试、报告、训练和复测链路；记录 129 次成功 DeepSeek HTTP 响应，另有 1 次早期代理环境错误后重试成功。前端 TypeScript/Vite 构建、发行版 LAN 监听启动和 11 张 1920×1080 浏览器截图完成；手机实机连接未验证。详见 [025 实施记录](agent-session/025-response.md)。
 - 013 阶段记录了 11 次成功的真实模型逻辑调用；018 阶段使用合成回答进行了 8 次真实请求。它们不能证明角色稳定性、语义覆盖或评分质量已通过真人验收。[真实抽查记录](docs/evidence/verification/013-role-live.md)与 [018 结果](docs/evidence/verification/018/)保留了已发现的问题。
 - 使用 SQLite 在线备份和临时副本验证目录迁移；本机数据库迁入 `runtime/` 并经逐表核对。新旧数据库或配置同时存在时会提示冲突，不静默覆盖。
 - Windows、真实麦克风及完整真人面试未实测。语音模型的情感标签不能作为真实情绪、自信度或清晰度评分；超长会话受上下文预算限制。

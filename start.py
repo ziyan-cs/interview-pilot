@@ -30,11 +30,12 @@ def main():
         from scripts.start import configure_nixos
         configure_nixos()
     try:
+        host = os.getenv('INTERVIEW_HOST', '127.0.0.1').strip() or '127.0.0.1'
         port = int(os.getenv('INTERVIEW_PORT', '8000'))
         if not 1 <= port <= 65535: raise ValueError()
         with socket.socket() as sock:
             if os.name != 'nt': sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            sock.bind(('127.0.0.1', port))
+            sock.bind((host, port))
     except (ValueError, OSError) as exc:
         print(f'端口无效、已占用或无法绑定（{exc}）；可设置 INTERVIEW_PORT 后重试。', file=sys.stderr); return 1
     envdir = ROOT / '.venv'
@@ -69,7 +70,7 @@ import fastapi, uvicorn, sqlalchemy, alembic, dotenv, multipart, numpy, sherpa_o
         raise KeyboardInterrupt
     for name in ('SIGTERM', 'SIGHUP'):
         if hasattr(signal, name): signal.signal(getattr(signal, name), stop)
-    process = subprocess.Popen([str(python), '-m', 'uvicorn', '--app-dir', str(ROOT / 'backend'), 'app.main:app', '--host', '127.0.0.1', '--port', str(port)], cwd=ROOT)
+    process = subprocess.Popen([str(python), '-m', 'uvicorn', '--app-dir', str(ROOT / 'backend'), 'app.main:app', '--host', host, '--port', str(port)], cwd=ROOT)
     try:
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -81,7 +82,10 @@ import fastapi, uvicorn, sqlalchemy, alembic, dotenv, multipart, numpy, sherpa_o
             except OSError: time.sleep(.25)
         else:
             print('服务启动超时，请查看上方错误。', file=sys.stderr); return 1
-        print(f'访问地址：{url}  API 文档：{url}docs', flush=True)
+        if host in ('0.0.0.0', '::'):
+            print(f'服务监听：{host}:{port}；同热点设备请访问 http://<电脑热点网卡 IPv4>:{port}/', flush=True)
+        else:
+            print(f'访问地址：{url}  API 文档：{url}docs', flush=True)
         if os.getenv('INTERVIEW_NO_BROWSER') != '1':
             try: webbrowser.open(url)
             except Exception: pass

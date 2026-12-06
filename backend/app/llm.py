@@ -13,7 +13,7 @@ def generate(prompt, payload, schema):
     # UTF-8 字节数是保守的 token 上界；超限显式失败，不静默删掉回答证据。
     if len(prompt.encode('utf-8')) + len(serialized.encode('utf-8')) > 100_000:
         raise ModelError('面试上下文超过安全预算，已保留全部原始记录；请结束本次长会话或缩短后续回答')
-    max_tokens = 8192 if schema.__name__ == 'Evaluation' else 2048
+    max_tokens = 8192 if schema.__name__ == 'Evaluation' else (4096 if schema.__name__ in ('FreeReply','CoachReply') else 2048)
     request = {'model': config.MODEL, 'messages': [{'role':'system','content':prompt}, {'role':'user','content':serialized}], 'response_format':{'type':'json_object'}, 'stream':False, 'max_tokens': max_tokens}
     for attempt in range(2):
         try:
