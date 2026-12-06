@@ -8,6 +8,8 @@ python start.py
 
 Windows 可运行 `py -3.12 start.py`。启动器会创建项目 `.venv`、安装缺失依赖，并启动同源服务；随后访问终端显示的 `http://127.0.0.1:8000/`。端口被占用时可设置 `INTERVIEW_PORT`。按 Ctrl+C 停止。首次打开系统设置，在 Web 界面配置 DeepSeek API Key；真实模型请求可能产生费用。首次启动会自动初始化本机数据库及内置知识索引。不要将本机密钥、数据库、备份或自定义知识副本提交或共享。Windows 不具备 Unix 文件权限保护，请使用受保护的个人账户；未实测 Windows 启动与退出。
 
-语音模型不随包提供；文字面试不依赖语音模型。要使用本地语音，请下载 [SenseVoice Small INT8 模型与 tokens](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17)，放入 `resources/models/sensevoice/`，或在 Web 设置指定模型目录。模型受 [FunASR 模型许可](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE)约束。Windows 启动及语音设备尚未实测；请以实际平台兼容性为准。
+语音模型不随包提供；文字面试不依赖语音模型。要使用本地语音，请从 [SenseVoice Small INT8 转换模型](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/main)获取 `model.int8.onnx` 和 `tokens.txt`，放入 `resources/models/sensevoice/`，或在 Web 设置指定模型目录。本地曾验证的文件 SHA256 分别为 `c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51`、`f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc`；下载版本不同应核对来源后再使用。原始 [SenseVoiceSmall](https://huggingface.co/FunAudioLLM/SenseVoiceSmall) 指向模型许可，[FunASR 模型许可](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE)需单独遵守；转换模型页面缺少明确许可元数据，分发许可尚未核实。Windows 启动及语音设备尚未实测。
 
-六位人物素材由用户提供，来源与许可未核实；详见 `../assets/`，不能据此宣称可公开分发。`frontend/dist` 是预构建文件，评委不需要 Node.js、pnpm 或 uv。开发者仍可按现有开发脚本运行前后端。
+六位人物素材由用户提供，用户表示使用 GPT 生成并确认比赛提交及分发权；原始素材包未附元数据，详见 `../assets/`。`frontend/dist` 是预构建文件，评委不需要 Node.js、pnpm 或 uv。开发者仍可按现有开发脚本运行前后端。
+
+构建前端后，可在项目根目录执行 `python scripts/package-release.py --team TEAM --problem PROBLEM` 生成白名单压缩包。`TEAM` 与 `PROBLEM` 是占位值，提交前改为真实队伍编号与题号；脚本同时写出 SHA256 校验文件。尚缺的人工提交材料和实际验证限制见 [材料核对](materials.md)与 [024 记录](../../agent-session/024-response.md)。

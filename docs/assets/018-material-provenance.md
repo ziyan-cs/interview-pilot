@@ -13,6 +13,8 @@
 
 头像放在 `frontend/public/avatars/interviewers/`，场景放在 `frontend/public/images/interview-scenes/`。压缩包没有来源或许可说明，作者及使用许可未核实；原头像历史素材见 [012 素材记录](012-avatar-provenance.md)。
 
+024 阶段补充：素材提供者表示这些头像与场景由其使用 GPT 生成，并确认可用于比赛提交及分发。原压缩包没有相关元数据，来源和授权依据为用户说明，未独立核验；前文保留当时的核对结果。
+
 | ID | 头像 SHA-256 | 场景 SHA-256 |
 | --- | --- | --- |
 | alex | `925d200025fe62a6cbc193b9f7c7176e7a76107541e4790840f75d425b3c43f8` | `f17e425f3002063e9e257c1e6f5691459ea69bbe036aacc1fd0fc70f32304014` |

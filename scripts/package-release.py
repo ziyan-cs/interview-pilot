@@ -30,12 +30,16 @@ def include(path):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--output-dir', type=Path, default=ROOT.parent/(ROOT.name+'-release'))
+    parser.add_argument('--team', required=True, help='实际队伍编号')
+    parser.add_argument('--problem', required=True, help='实际题号')
     args=parser.parse_args()
+    if not all(re.fullmatch(r'[A-Za-z0-9_]+', value) for value in (args.team,args.problem)):
+        parser.error('队伍编号和题号只能包含英文字母、数字或下划线')
     dest=args.output_dir.expanduser().resolve()
     if dest == ROOT or dest.is_relative_to(ROOT): parser.error('发行目录必须位于仓库外')
     if not (ROOT/'frontend/dist/index.html').is_file(): parser.error('缺少正式前端构建产物')
     dest.mkdir(parents=True,exist_ok=True)
-    archive=dest/'Interview-Pilot-019.zip'
+    archive=dest/f'{args.team}-{args.problem}.zip'
     paths=[ROOT/name for name in FILES if (ROOT/name).is_file()]
     for name in TREES:
         base=ROOT/name

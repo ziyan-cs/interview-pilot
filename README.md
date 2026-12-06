@@ -12,6 +12,8 @@
 
 需要 **Python 3.12 或更高版本**。已构建前端的发行目录不要求安装 Node.js、pnpm 或 uv；首次安装 Python 依赖需要网络。
 
+本轮使用 Linux x86_64、Python 3.12.16；从源码构建前端使用 Node.js 24.22.3 和 pnpm 12.23.0（由 Corepack 选择）。Windows 及其他版本尚未实测。
+
 ```bash
 python start.py
 ```
@@ -20,7 +22,7 @@ Windows 可使用 `py -3.12 start.py`。启动器会创建项目虚拟环境、�
 
 首次打开后，在 **Local Workspace → 系统设置 → 模型服务** 中填写自己的 DeepSeek API Key。模型调用需要网络，可能产生费用。语音模型需单独获取，文字面试无需模型权重；安装方法与许可见[启动说明](docs/submission/startup.md)。
 
-> 发行版仍在验收中：021 阶段在 Linux 独立中文路径、全新虚拟环境及无 pip 缓存下验证了安装、启动、初始化和部分 HTTP 入口；正式包、完整业务流程和 Windows 尚未完成验收。
+> 024 阶段在 Linux 独立中文路径、全新虚拟环境及无 pip 缓存下验证了启动、初始化和模拟模型业务闭环。Windows、真实麦克风和完整真人面试尚未验收；竞赛 PPT 和演示视频仍需补齐。
 
 发行运行依赖为 [requirements-runtime.txt](backend/requirements-runtime.txt)，间接依赖版本受 [requirements.txt](backend/requirements.txt) 约束；后者还包含开发与测试工具。前端开发依赖由 `frontend/` 锁文件管理。首次安装需访问 Python 包源；DeepSeek 请求还需要有效密钥及服务网络。运行期设置含密钥，Windows 不提供 Unix 文件权限保护，请使用受保护的个人账户。
 
@@ -97,10 +99,11 @@ flowchart LR
 - 021 阶段对设置、静态资源、路径和语音执行针对性测试，16 项通过；独立发行预验收及其限制见 [021 记录](agent-session/021-response.md)。
 - 022 阶段的模拟模型测试与局限见 [022 记录](agent-session/022-response.md)；本轮未使用付费模型或进行真人验收。
 - 023 阶段隔离后端全量回归 **88 项通过**，之后针对导师历史兼容调整的专项测试通过；前端构建通过。模拟模型与未完成项见 [023 记录](agent-session/023-response.md)。
+- 024 阶段后端全量回归 **88 项通过**，前端构建及独立目录模拟模型闭环通过；实际环境与未验收事项见 [024 记录](agent-session/024-response.md)。
 - 013 阶段记录了 11 次成功的真实模型逻辑调用；018 阶段使用合成回答进行了 8 次真实请求。它们不能证明角色稳定性、语义覆盖或评分质量已通过真人验收。[真实抽查记录](docs/evidence/verification/013-role-live.md)与 [018 结果](docs/evidence/verification/018/)保留了已发现的问题。
 - 使用 SQLite 在线备份和临时副本验证目录迁移；本机数据库迁入 `runtime/` 并经逐表核对。新旧数据库或配置同时存在时会提示冲突，不静默覆盖。
 - Windows、真实麦克风及完整真人面试未实测。语音模型的情感标签不能作为真实情绪、自信度或清晰度评分；超长会话受上下文预算限制。
-- 用户提供的头像与场景素材来源和许可尚未完全核实；项目 MIT 许可不自动涵盖这些素材。PPT、演示视频及可核验的 Web 原始对话未在工作区发现，见[提交材料核对](docs/submission/materials.md)。
+- 用户说明头像与场景由其使用 GPT 生成并确认可用于比赛提交及分发；素材包没有来源元数据，项目 MIT 许可不自动涵盖这些素材。PPT、演示视频及可核验的 Web 原始对话未在工作区发现，见[提交材料核对](docs/submission/materials.md)。
 
 ## Documentation
 
