@@ -9,7 +9,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
-TREES = ('backend', 'frontend', 'resources', 'scripts', 'tests', 'docs', 'web-session', 'agent-session')
+TREES = ('backend', 'frontend', 'resources', 'scripts', 'tests', 'docs', 'web-sessions', 'agent-sessions')
 FILES = ('README.md', 'AGENTS.md', 'LICENSE', '.env.example', '.python-version', '.gitignore', 'start.py')
 SKIP = {'.git', '.venv', 'node_modules', '__pycache__', '.pytest_cache', '.knowledge-index', '.backups', '.models', 'runtime', 'imports', 'coverage'}
 PRIVATE_SUFFIXES = ('.db', '.sqlite', '.sqlite3', '.pyc', '.log', '.zip')
@@ -60,7 +60,7 @@ def main():
                     if text is not None:
                         if SECRET.search(text): raise RuntimeError(f'疑似密钥，请检查 {rel}')
                         if PRIVATE_PATH.search(text):
-                            if rel.parts[0] not in ('agent-session','web-session','docs'):
+                            if rel.parts[0] not in ('agent-sessions','web-sessions','docs'):
                                 raise RuntimeError(f'源码包含本机绝对路径，请检查 {rel}')
                             data=PRIVATE_PATH.sub('<本机路径>',text).encode('utf-8')
                 info=zipfile.ZipInfo.from_file(path,'Interview-Pilot/'+rel.as_posix())

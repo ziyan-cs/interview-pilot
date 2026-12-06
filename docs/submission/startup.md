@@ -14,4 +14,4 @@ Windows 可运行 `py -3.12 start.py`。启动器会创建项目 `.venv`、安�
 
 六位人物素材由用户提供，用户表示使用 GPT 生成并确认比赛提交及分发权；原始素材包未附元数据，详见 `../assets/`。`frontend/dist` 是预构建文件，评委不需要 Node.js、pnpm 或 uv。开发者仍可按现有开发脚本运行前后端。
 
-构建前端后，可在项目根目录执行 `python scripts/package-release.py --team TEAM --problem PROBLEM` 生成白名单压缩包。`TEAM` 与 `PROBLEM` 是占位值，提交前改为真实队伍编号与题号；脚本同时写出 SHA256 校验文件。尚缺的人工提交材料和实际验证限制见 [材料核对](materials.md)与 [024 记录](../../agent-session/024-response.md)。
+构建前端后，可在项目根目录执行 `python scripts/package-release.py --team TEAM --problem PROBLEM` 生成白名单压缩包。`TEAM` 与 `PROBLEM` 是占位值，提交前改为真实队伍编号与题号；脚本同时写出 SHA256 校验文件。尚缺的人工提交材料和实际验证限制见 [材料核对](materials.md)与 [024 记录](../../agent-sessions/024-response.md)。

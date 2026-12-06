@@ -4,7 +4,7 @@
 - 持续维护面向使用者的 README，说明功能、完成状态、环境、配置、安装、启动、测试和 API。
 - 同时维护 uv 与标准 Python 3.12、venv、pip 可复现运行方式，说明 Linux 与 Windows 激活命令，明确已验证和未验证平台。
 - 保留真实会话与人工修改记录，不伪造测试、调用或审核结果。原始笔记只读，项目资料保留来源索引。
-- `agent-session/` 的用户提供提示词采用 `NNN-prompt.md`，回复采用 `NNN-response.md`，补充材料采用 `NNN-z-序号-描述性名称.扩展名`。不要自行创建 prompt 文件；缺失的 prompt 不补造。项目共同背景保留 `000-context.md`，只记录实际发生的内容。
+- `agent-sessions/` 的用户提供提示词采用 `NNN-prompt.md`，回复采用 `NNN-response.md`，补充材料采用 `NNN-z-序号-描述性名称.扩展名`。不要自行创建 prompt 文件；缺失的 prompt 不补造。项目共同背景保留 `000-context.md`，只记录实际发生的内容。
 - 保持历史问答原文；文件迁移时在项目根目录 README 记录必要的新旧路径映射，更新可安全修改的文档链接。不要维护单独的 Agent 会话索引 README。
 - 每轮开发结束时保存真实的会话记录，维护项目根目录 README，检查差异与敏感信息后提交；不自动推送。
 - 后端源码、迁移和依赖位于 `backend/`，岗位资料位于 `resources/knowledge/`，题库位于 `resources/questions/`；已有根目录 `.env` 与数据库保留兼容读取，新环境运行数据位于 `runtime/`。目录迁移须验证现有数据和接口。
