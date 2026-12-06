@@ -19,9 +19,9 @@ export const sidebarData: SidebarData = {
       title: '训练工作台',
       items: [
         { title: '总览', url: '/', icon: LayoutDashboard },
-        { title: 'Mentor · 导师', url: '/mentor', icon: GraduationCap },
+        { title: '导师', url: '/mentor', icon: GraduationCap },
         {
-          title: 'Interview · 面试官',
+          title: '面试官',
           url: '/interview',
           icon: MessagesSquare,
         },
