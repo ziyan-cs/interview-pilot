@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import {
   Line,
   LineChart,
@@ -7,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Select,
@@ -19,6 +21,7 @@ import { Main } from '@/components/layout/main'
 import { request } from './api'
 import { type GrowthPoint } from './dashboard'
 import { roles, type RoleId } from './demo-data'
+import { MentorSummary } from './mentor-summary'
 import { PageTitle, PilotHeader } from './shared'
 import { comparable } from './statistics'
 
@@ -80,6 +83,9 @@ export function Growth() {
         <div className='flex flex-wrap items-start justify-between gap-4'>
           <div>
             <PageTitle>Growth</PageTitle>
+            <Button asChild variant='outline' className='mt-3'>
+              <Link to='/mentor'>查看训练任务</Link>
+            </Button>
           </div>
           <div className='flex gap-2'>
             <Select
@@ -112,6 +118,7 @@ export function Growth() {
             </Select>
           </div>
         </div>
+        <MentorSummary role={role} />
         {error && <p className='text-destructive'>{error}</p>}
         <div className='mt-6 grid gap-4 md:grid-cols-3'>
           {[

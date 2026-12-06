@@ -203,7 +203,7 @@ def export_data(request:Request,body:DataSelection):
 def clear_data(request:Request,body:DataSelection):
     from sqlalchemy import select, delete, text
     from app.database import Session
-    from app.models import Interview, Message, Report, Transcription
+    from app.models import Interview, Message, Report, Transcription, TrainingTask, TrainingEvidence
     guard(request)
     if body.confirm != '确认清理': raise HTTPException(400,'需要明确输入确认清理')
     with Session.begin() as db:
@@ -212,6 +212,11 @@ def clear_data(request:Request,body:DataSelection):
         if any(item['pending_request'] for item in data['interviews']): raise HTTPException(409,'所选面试正在处理请求')
         if any(item['status']=='generating' for item in data['reports']): raise HTTPException(409,'所选报告正在生成')
         backup_result=backup(request)
+        affected=list(db.scalars(select(TrainingEvidence.task_id).where(TrainingEvidence.interview_id.in_(body.interview_ids)).distinct()))
         for model in (Message,Report,Transcription): db.execute(delete(model).where(model.interview_id.in_(body.interview_ids)))
         db.execute(delete(Interview).where(Interview.id.in_(body.interview_ids)))
+        for tid in affected:
+            if not db.scalar(select(TrainingEvidence.id).where(TrainingEvidence.task_id==tid,TrainingEvidence.kind=='gap').limit(1)):
+                task=db.get(TrainingTask,tid)
+                if task: db.delete(task)
     return {'deleted':len(data['interviews']),'backup':backup_result['name']}

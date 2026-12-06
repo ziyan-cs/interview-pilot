@@ -7,6 +7,7 @@ import {
   MessagesSquare,
   ScrollText,
   Command,
+  GraduationCap,
 } from 'lucide-react'
 import { type SidebarData } from '../types'
 
@@ -18,7 +19,12 @@ export const sidebarData: SidebarData = {
       title: '训练工作台',
       items: [
         { title: '总览', url: '/', icon: LayoutDashboard },
-        { title: '模拟面试', url: '/interview', icon: MessagesSquare },
+        { title: 'Mentor · 导师', url: '/mentor', icon: GraduationCap },
+        {
+          title: 'Interview · 面试官',
+          url: '/interview',
+          icon: MessagesSquare,
+        },
       ],
     },
     {

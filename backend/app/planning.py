@@ -2,7 +2,7 @@
 import json
 from collections import Counter
 from app import config
-from app.models import Interview, Question
+from app.models import Interview, Question, TrainingTask
 from sqlalchemy import select
 
 # 角色偏好仅用于实际题目排序，不改变已保存的职业资料或评分规则。
@@ -47,6 +47,7 @@ def plan(db, body, profile):
         try: previous.update(json.loads(raw))
         except (ValueError,TypeError): continue
     chosen=[]
+    practice_ids={row[0] for row in db.execute(select(TrainingTask.question_id).where(TrainingTask.role_id==body.role_id, TrainingTask.status.in_(['pending','practicing','retest'])))}
     builtin={p['id']:p for p in json.loads((config.BACKEND/'data/interviewers.json').read_text(encoding='utf-8'))}
     reference=builtin.get(profile.get('id')) if profile else None
     same=reference and all(profile.get(k)==reference.get(k) for k in ('identity','role_id','specialties'))
@@ -55,7 +56,7 @@ def plan(db, body, profile):
         text=(q.points+' '+q.content).casefold()
         relevance=sum(term.casefold() in text for term in terms)
         # 角色相关度和人工维护优先，但使用次数持续增加后其他题仍有机会进入计划。
-        return (previous[q.id] - min(relevance,5)*2 - (2 if q.user_modified else 0), q.id)
+        return (previous[q.id] - min(relevance,5)*2 - (2 if q.user_modified else 0) - (2 if q.id in practice_ids else 0), q.id)
     if body.mode=='full':
         if body.question_count < len(config.CATEGORIES): raise ValueError('完整面试至少需要四道主问题')
         for category in config.CATEGORIES:

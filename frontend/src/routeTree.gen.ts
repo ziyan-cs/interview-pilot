@@ -15,6 +15,7 @@ import { Route as AuthenticatedSettingsRouteRouteImport } from './routes/_authen
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
 import { Route as AuthenticatedReportIndexRouteImport } from './routes/_authenticated/report/index'
 import { Route as AuthenticatedQuestionsIndexRouteImport } from './routes/_authenticated/questions/index'
+import { Route as AuthenticatedMentorIndexRouteImport } from './routes/_authenticated/mentor/index'
 import { Route as AuthenticatedKnowledgeIndexRouteImport } from './routes/_authenticated/knowledge/index'
 import { Route as AuthenticatedInterviewersIndexRouteImport } from './routes/_authenticated/interviewers/index'
 import { Route as AuthenticatedInterviewIndexRouteImport } from './routes/_authenticated/interview/index'
@@ -56,6 +57,12 @@ const AuthenticatedQuestionsIndexRoute =
   AuthenticatedQuestionsIndexRouteImport.update({
     id: '/questions/',
     path: '/questions/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedMentorIndexRoute =
+  AuthenticatedMentorIndexRouteImport.update({
+    id: '/mentor/',
+    path: '/mentor/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedKnowledgeIndexRoute =
@@ -124,6 +131,7 @@ export interface FileRoutesByFullPath {
   '/interview/': typeof AuthenticatedInterviewIndexRoute
   '/interviewers/': typeof AuthenticatedInterviewersIndexRoute
   '/knowledge/': typeof AuthenticatedKnowledgeIndexRoute
+  '/mentor/': typeof AuthenticatedMentorIndexRoute
   '/questions/': typeof AuthenticatedQuestionsIndexRoute
   '/report/': typeof AuthenticatedReportIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
@@ -139,6 +147,7 @@ export interface FileRoutesByTo {
   '/interview': typeof AuthenticatedInterviewIndexRoute
   '/interviewers': typeof AuthenticatedInterviewersIndexRoute
   '/knowledge': typeof AuthenticatedKnowledgeIndexRoute
+  '/mentor': typeof AuthenticatedMentorIndexRoute
   '/questions': typeof AuthenticatedQuestionsIndexRoute
   '/report': typeof AuthenticatedReportIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
@@ -157,6 +166,7 @@ export interface FileRoutesById {
   '/_authenticated/interview/': typeof AuthenticatedInterviewIndexRoute
   '/_authenticated/interviewers/': typeof AuthenticatedInterviewersIndexRoute
   '/_authenticated/knowledge/': typeof AuthenticatedKnowledgeIndexRoute
+  '/_authenticated/mentor/': typeof AuthenticatedMentorIndexRoute
   '/_authenticated/questions/': typeof AuthenticatedQuestionsIndexRoute
   '/_authenticated/report/': typeof AuthenticatedReportIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
     | '/interview/'
     | '/interviewers/'
     | '/knowledge/'
+    | '/mentor/'
     | '/questions/'
     | '/report/'
     | '/settings/'
@@ -190,6 +201,7 @@ export interface FileRouteTypes {
     | '/interview'
     | '/interviewers'
     | '/knowledge'
+    | '/mentor'
     | '/questions'
     | '/report'
     | '/settings'
@@ -207,6 +219,7 @@ export interface FileRouteTypes {
     | '/_authenticated/interview/'
     | '/_authenticated/interviewers/'
     | '/_authenticated/knowledge/'
+    | '/_authenticated/mentor/'
     | '/_authenticated/questions/'
     | '/_authenticated/report/'
     | '/_authenticated/settings/'
@@ -258,6 +271,13 @@ declare module '@tanstack/react-router' {
       path: '/questions'
       fullPath: '/questions/'
       preLoaderRoute: typeof AuthenticatedQuestionsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/mentor/': {
+      id: '/_authenticated/mentor/'
+      path: '/mentor'
+      fullPath: '/mentor/'
+      preLoaderRoute: typeof AuthenticatedMentorIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/knowledge/': {
@@ -356,6 +376,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInterviewIndexRoute: typeof AuthenticatedInterviewIndexRoute
   AuthenticatedInterviewersIndexRoute: typeof AuthenticatedInterviewersIndexRoute
   AuthenticatedKnowledgeIndexRoute: typeof AuthenticatedKnowledgeIndexRoute
+  AuthenticatedMentorIndexRoute: typeof AuthenticatedMentorIndexRoute
   AuthenticatedQuestionsIndexRoute: typeof AuthenticatedQuestionsIndexRoute
   AuthenticatedReportIndexRoute: typeof AuthenticatedReportIndexRoute
 }
@@ -368,6 +389,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedInterviewIndexRoute: AuthenticatedInterviewIndexRoute,
   AuthenticatedInterviewersIndexRoute: AuthenticatedInterviewersIndexRoute,
   AuthenticatedKnowledgeIndexRoute: AuthenticatedKnowledgeIndexRoute,
+  AuthenticatedMentorIndexRoute: AuthenticatedMentorIndexRoute,
   AuthenticatedQuestionsIndexRoute: AuthenticatedQuestionsIndexRoute,
   AuthenticatedReportIndexRoute: AuthenticatedReportIndexRoute,
 }

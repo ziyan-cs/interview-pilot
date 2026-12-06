@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearch } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Main } from '@/components/layout/main'
@@ -99,6 +99,11 @@ export function Report() {
       <PilotHeader section='Reports' />
       <Main>
         <PageTitle>Reports</PageTitle>
+        {data && (
+          <Button asChild variant='outline' className='mt-3'>
+            <Link to='/mentor'>针对性练习</Link>
+          </Button>
+        )}
         {!iid && (
           <div className='mt-4'>
             <ReportsTable

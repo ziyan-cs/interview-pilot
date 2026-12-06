@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request, UploadFile, File, Form, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import select, text
-from app import config, llm, knowledge, voice, online_search, planning, question_markdown, rag_approval, frontmatter
+from app import config, llm, knowledge, voice, online_search, planning, question_markdown, rag_approval, frontmatter, coach
 from app.database import Base, Session, engine
 from app.models import Role, Question, Interview, Message, Report, Transcription, InterviewerProfile, InterviewerTombstone, now
 from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut, KnowledgeOut, GrowthOut, InterviewerData, InterviewerOut, QuestionInput
@@ -92,6 +92,7 @@ app = FastAPI(title='Interview Pilot', version='0.2.0', lifespan=lifespan,
     openapi_tags=[{'name':name,'description':description} for name,description in [
         ('健康检查','检查服务是否可用'),('系统设置','本机模型与面试设置'),('题库','本机题库管理'),('岗位','查询可用岗位'),('面试官','管理虚拟面试官资料'),('面试','创建、恢复、回答、结束与历史'),
         ('语音','本地转写与人工确认'),('报告','评估报告查询与重试'),('知识库','检索岗位资料'),('知识工作台','只读本地知识与审核'),('成长','查询岗位历史评分')]])
+app.include_router(coach.router)
 
 _ERROR_DESCRIPTIONS = {404:'资源不存在',409:'会话状态冲突',413:'音频超过大小限制',422:'输入参数或音频不合法',503:'模型或本地识别服务不可用'}
 def error_docs(*codes):
@@ -376,6 +377,11 @@ def answer(iid: str, body: AnswerIn):
         next_index=interview.question_index if interview.stage=='opening' else interview.question_index+1
         next_q=interview_question(db,interview,ids[next_index]) if next_index<len(ids) else None
         payload={'interviewer':json.loads(interview.interviewer_snapshot) if interview.interviewer_snapshot else None,'role':role.name,'rubric':rubrics['roles'][role.id], 'stage':interview.stage or 'discussion','plan':json.loads(interview.plan) if interview.plan else {},'question':q.content,'goal':{'id':q.id,'category':q.category,'points':q.points},'next_goal':{'id':next_q.id,'category':next_q.category,'points':next_q.points,'candidate_question':next_q.content} if next_q else None,'evaluation_points':q.evaluation,'reference_followups':question_list(q,'followups'), 'progress':{'completed_questions':interview.question_index,'followups':interview.followups}, 'conversation':[{'question_id':m.question_id,'speaker':m.speaker,'text':m.text,'phase':m.phase} for m in ordered_messages(db,iid)]}
+        from app.models import TrainingTask, TrainingEvidence
+        prior=db.scalar(select(TrainingTask).where(TrainingTask.role_id==role.id,TrainingTask.question_id==q.id))
+        if prior:
+            records=list(db.scalars(select(TrainingEvidence).where(TrainingEvidence.task_id==prior.id).order_by(TrainingEvidence.created_at.desc()).limit(2)))
+            payload['related_training']=[{'kind':r.kind,'answer':r.text,'result':r.result} for r in records]
         payload['role_strategy']=planning.dialogue_guidance(payload['interviewer'])
         budget=json.loads(interview.plan).get('max_followups',config.MAX_FOLLOWUPS) if interview.plan else config.MAX_FOLLOWUPS
         payload['progress']['must_move_on']=interview.stage in ('exploration','discussion') and (interview.followups>=budget or explicitly_unable(body.text))
@@ -468,6 +474,10 @@ def generate_report(iid):
         fail(503,'model_error',str(exc))
     with Session.begin() as db:
         report=db.get(Report,iid); report.status='ready'; report.data=json.dumps(data,ensure_ascii=False); report.error=None
+        interview=get_interview(db,iid)
+        questions=json.loads(interview.question_snapshots or '{}')
+        answers=[m for m in ordered_messages(db,iid) if m.speaker=='student' and m.phase not in ('opening','closing')]
+        coach.make_tasks(db,interview,questions,answers,data)
         return report_view(report)
 def report_view(report):
     return {'status':report.status,'report':json.loads(report.data) if report.data else None,'error':report.error,'rubric_version':report.version}

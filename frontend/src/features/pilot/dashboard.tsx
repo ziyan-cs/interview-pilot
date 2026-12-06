@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Main } from '@/components/layout/main'
 import { request } from './api'
 import { roles, type RoleId } from './demo-data'
+import { MentorSummary } from './mentor-summary'
 import { PageTitle, PilotHeader } from './shared'
 import { allHistory, calendar, comparable } from './statistics'
 
@@ -122,6 +123,9 @@ export function Dashboard() {
       <Main>
         <div className='mb-2 flex items-start justify-between gap-4'>
           <PageTitle>Dashboard</PageTitle>
+          <a className='text-sm underline' href='/mentor'>
+            前往 Mentor 继续训练
+          </a>
           <div className='flex items-center space-x-2'>
             <Select
               value={role}
@@ -149,6 +153,7 @@ export function Dashboard() {
             </Button>
           </div>
         </div>
+        <MentorSummary role={role} />
         <Tabs
           orientation='vertical'
           defaultValue='overview'

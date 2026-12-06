@@ -8,6 +8,7 @@ import {
   MessagesSquare,
   ScrollText,
   Users,
+  GraduationCap,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Header } from '@/components/layout/header'
@@ -47,6 +48,7 @@ export function PageHeading({
 const titleIcons: Record<string, React.ElementType> = {
   Dashboard: LayoutDashboard,
   Interview: MessagesSquare,
+  Mentor: GraduationCap,
   Interviewers: Users,
   'Question Bank': ListChecks,
   Knowledge: BookOpen,
