@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request, UploadFile, File, Form, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import select, text
-from app import config, llm, knowledge, voice, online_search, planning, question_markdown, rag_approval, frontmatter, coach
+from app import config, llm, knowledge, voice, online_search, planning, question_markdown, rag_approval, frontmatter, coach, mentor
 from app.database import Base, Session, engine
 from app.models import Role, Question, Interview, Message, Report, Transcription, InterviewerProfile, InterviewerTombstone, now
 from app.schemas import CreateInterview, AnswerIn, Advice, Evaluation, RoleOut, InterviewOut, ReportOut, HistoryOut, TranscriptionOut, KnowledgeOut, GrowthOut, InterviewerData, InterviewerOut, QuestionInput
@@ -93,6 +93,7 @@ app = FastAPI(title='Interview Pilot', version='0.2.0', lifespan=lifespan,
         ('健康检查','检查服务是否可用'),('系统设置','本机模型与面试设置'),('题库','本机题库管理'),('岗位','查询可用岗位'),('面试官','管理虚拟面试官资料'),('面试','创建、恢复、回答、结束与历史'),
         ('语音','本地转写与人工确认'),('报告','评估报告查询与重试'),('知识库','检索岗位资料'),('知识工作台','只读本地知识与审核'),('成长','查询岗位历史评分')]])
 app.include_router(coach.router)
+app.include_router(mentor.router)
 
 _ERROR_DESCRIPTIONS = {404:'资源不存在',409:'会话状态冲突',413:'音频超过大小限制',422:'输入参数或音频不合法',503:'模型或本地识别服务不可用'}
 def error_docs(*codes):

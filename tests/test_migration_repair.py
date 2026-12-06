@@ -26,5 +26,5 @@ def test_repair_missing_question_columns(tmp_path):
         assert db.execute('SELECT id,content,evaluation,user_modified FROM questions ORDER BY id').fetchall() == before
         columns = {row[1] for row in db.execute('PRAGMA table_info(questions)')}
         assert {'title', 'followups', 'knowledge_ids', 'interviewer_ids'} <= columns
-        assert db.execute('SELECT version_num FROM alembic_version').fetchone()[0] == 'd0e022'
+        assert db.execute('SELECT version_num FROM alembic_version').fetchone()[0] == 'e1f023'
     run('-m', 'alembic', '-c', 'backend/alembic.ini', 'upgrade', 'head')

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearch } from '@tanstack/react-router'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
@@ -7,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Main } from '@/components/layout/main'
 import { json, request, type Interviewer } from './api'
 import { toWav } from './audio'
+import { MentorChat } from './mentor-chat'
 import { PageTitle, PilotHeader } from './shared'
 
 type Task = {
@@ -15,9 +17,14 @@ type Task = {
   topic: string
   status: string
   ability_status: string
-  evidence: { kind: string; text: string; result: string }[]
-  resources: { id: string; title: string; source: string }[]
-  messages?: { speaker: string; text: string }[]
+  evidence: {
+    kind: string
+    text: string
+    result: string
+    message_id?: string | null
+  }[]
+  resources: { id: string; title: string; source: string; content: string }[]
+  messages?: { speaker: string; text: string; mentor_id?: string | null }[]
 }
 const mentorFocus: Record<string, string> = {
   alex: 'C++ 原理、底层技术与后端学习',
@@ -29,7 +36,8 @@ const mentorFocus: Record<string, string> = {
 }
 
 export function Mentor() {
-  const [role, setRole] = useState('cpp')
+  const search = useSearch({ from: '/_authenticated/mentor/' })
+  const [role, setRole] = useState(search.role || 'cpp')
   const [tasks, setTasks] = useState<Task[]>([])
   const [selected, setSelected] = useState<Task | null>(null)
   const [draft, setDraft] = useState('')
@@ -39,6 +47,14 @@ export function Mentor() {
   const [mentor, setMentor] = useState('')
   const [topics, setTopics] = useState<{ id: string; topic: string }[]>([])
   const [topic, setTopic] = useState('')
+  useEffect(() => {
+    if (!search.role)
+      request<{ role_id: 'cpp' | 'web' } | null>('/mentor/goal')
+        .then((goal) => {
+          if (goal) setRole(goal.role_id)
+        })
+        .catch(() => {})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [recording, setRecording] = useState(false)
   const [transcript, setTranscript] = useState('')
   const recorder = useRef<MediaRecorder | null>(null)
@@ -99,8 +115,14 @@ export function Mentor() {
     }
   }
   function load(id: string) {
-    return request<Task>(`/coach/tasks/${id}`).then(setSelected)
+    return request<Task>(
+      `/coach/tasks/${id}?mentor_id=${encodeURIComponent(mentor)}`
+    ).then(setSelected)
   }
+  useEffect(() => {
+    if (selected?.id && mentor)
+      load(selected.id).catch((e) => setError(e.message))
+  }, [mentor, selected?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   function refresh() {
     return request<Task[]>(`/coach/tasks?role_id=${role}`).then(setTasks)
   }
@@ -122,6 +144,12 @@ export function Mentor() {
       })
       .catch((e) => setError(e.message))
   }, [role]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (search.task) {
+      if (search.role) setRole(search.role)
+      load(search.task).catch((e) => setError(e.message))
+    }
+  }, [search.task, search.role]) // eslint-disable-line react-hooks/exhaustive-deps
   async function start() {
     try {
       const t = await request<Task>(
@@ -174,6 +202,22 @@ export function Mentor() {
       setBusy(false)
     }
   }
+  async function unlink(messageId: string) {
+    if (
+      !selected ||
+      !window.confirm('移除此任务与该面试回答的关联？原面试与训练记录会保留。')
+    )
+      return
+    try {
+      await request(`/coach/tasks/${selected.id}/gap/${messageId}`, {
+        method: 'DELETE',
+      })
+      await load(selected.id)
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '移除关联失败')
+    }
+  }
   return (
     <>
       <PilotHeader section='Mentor' />
@@ -184,7 +228,7 @@ export function Mentor() {
             aria-label='目标岗位'
             className='rounded border bg-background p-2 text-sm'
             value={role}
-            onChange={(e) => setRole(e.target.value)}
+            onChange={(e) => setRole(e.target.value as 'cpp' | 'web')}
           >
             <option value='cpp'>C++ 后端</option>
             <option value='web'>Web 前端</option>
@@ -195,6 +239,23 @@ export function Mentor() {
             {error}
           </p>
         )}
+        <label className='mb-4 block text-sm'>
+          选择导师：{' '}
+          <select
+            className='rounded border bg-background p-2'
+            value={mentor}
+            onChange={(e) => setMentor(e.target.value)}
+          >
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {mentorFocus[p.id] || p.identity}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className='mb-4'>
+          <MentorChat key={`${role}:${mentor}`} role={role} mentor={mentor} />
+        </div>
         <div className='grid gap-4 lg:grid-cols-[20rem_1fr]'>
           <Card>
             <CardHeader>
@@ -244,20 +305,6 @@ export function Mentor() {
             <CardContent className='space-y-4'>
               {selected && (
                 <>
-                  <label className='text-sm'>
-                    导师：{' '}
-                    <select
-                      className='rounded border bg-background p-2'
-                      value={mentor}
-                      onChange={(e) => setMentor(e.target.value)}
-                    >
-                      {profiles.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} · {mentorFocus[p.id] || p.identity}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                   <div className='text-sm text-muted-foreground'>
                     状态：{selected.ability_status}
                   </div>
@@ -269,13 +316,49 @@ export function Mentor() {
                           <b>面试依据</b>
                           <p>{e.text}</p>
                           <p>{e.result}</p>
+                          {e.message_id && (
+                            <Button
+                              variant='ghost'
+                              size='sm'
+                              onClick={() => unlink(e.message_id!)}
+                            >
+                              关联有误，移除
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    {selected.evidence
+                      .filter(
+                        (e) => e.kind === 'practice' || e.kind === 'retest'
+                      )
+                      .map((e, i) => (
+                        <div
+                          key={`training-${i}`}
+                          className='rounded border p-3 text-sm'
+                        >
+                          <b>{e.kind === 'retest' ? '复测依据' : '练习记录'}</b>
+                          <p>{e.text}</p>
+                          <p>{e.result}</p>
                         </div>
                       ))}
                   </div>
                   <div className='text-sm'>
                     相关资料：
                     {selected.resources.length
-                      ? selected.resources.map((r) => r.title).join('、')
+                      ? selected.resources.map((r) => (
+                          <details
+                            key={r.id}
+                            className='mt-2 rounded border p-2'
+                          >
+                            <summary className='cursor-pointer'>
+                              {r.title}
+                            </summary>
+                            <p className='text-muted-foreground'>{r.source}</p>
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                              {r.content}
+                            </ReactMarkdown>
+                          </details>
+                        ))
                       : '暂无匹配资料'}
                   </div>
                   <div className='max-h-96 space-y-3 overflow-auto'>
@@ -285,6 +368,12 @@ export function Mentor() {
                         className='rounded border p-3 text-sm whitespace-pre-wrap'
                       >
                         <b>{m.speaker === 'student' ? '我' : 'Mentor'}</b>
+                        {!m.mentor_id && (
+                          <span className='text-muted-foreground'>
+                            {' '}
+                            · 旧记录（导师未标记，不加入模型上下文）
+                          </span>
+                        )}
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>
                           {m.text}
                         </ReactMarkdown>

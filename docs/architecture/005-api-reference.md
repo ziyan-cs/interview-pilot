@@ -96,3 +96,11 @@
 新建面试的 `stage` 为 `opening`，随后经历 `exploration`、`discussion`、`closing`、`evaluation`；历史会话的 `stage` 为 null，沿用旧行为。消息的 `phase` 与 `question_id` 分别记录阶段和关联考察目标；开场与候选人提问沿用关联 ID 以兼容既有协议，但不计完成题数或报告评分证据。`current_question_id` 在 closing 指向最后一个考察目标，以继续复用回答、语音确认与幂等请求；不能将其当作候选人提问属于该题的评分证据。
 
 `POST /interviews/{iid}/answers` 根据当前状态、计划和预算推进；模型输出交流动作与问题，后端对阶段、预算、固定目标顺序及提前结束进行约束。预算用尽或明确表示不会时，如果模型未给出下一目标的转场，回退到该目标的题库问题。专项目标由后端筛选，但生成问题的语义是否严格落在范围内不能由动作字段证明。开场或收束阶段不检索自定义知识。至少回答一个考察问题后才能主动 `finish`；自然收束后进入已完成状态，Web 会调用 `finish` 生成报告，失败可通过既有重试接口处理。
+
+## Mentor 与训练任务
+
+- `GET/PUT /api/v1/mentor/goal` 读取或保存当前目标岗位和学习方向。
+- `POST /api/v1/mentor/conversations` 选择岗位与导师创建对话；`GET /api/v1/mentor/conversations?interviewer_id=...` 列出该导师历史；`GET/DELETE /api/v1/mentor/conversations/{id}` 读取或删除指定对话。
+- `POST /api/v1/mentor/conversations/{id}/turn` 提交普通对话，使用本对话最近消息、当前岗位目标和少量匹配证据；失败时学生输入仍保存在历史中。普通对话不自动创建训练任务。
+- `GET /api/v1/coach/tasks?role_id=...&interview_id=...` 可限定报告来源；`GET /api/v1/coach/tasks/{id}?mentor_id=...` 限定该导师的专项对话，返回可阅读的内置资料。`DELETE /api/v1/coach/tasks/{id}/gap/{message_id}` 移除错误的来源关联，不删除原面试。
+- 删除来源面试时清除其来源证据；如果任务含独立训练、复测或导师对话，保留任务及独立记录。一次复测通过仅是本次模型判断，不是长期掌握证明。旧版专项对话缺少导师归属，不自动发送到任何导师的上下文。

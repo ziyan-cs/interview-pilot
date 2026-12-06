@@ -28,6 +28,8 @@ def test_mentor_evidence_retest_and_cleanup(client, monkeypatch):
     rows=client.get('/api/v1/coach/tasks?role_id=cpp').json()
     task=next(t for t in rows if t['knowledge_id']==session['current_question_id'])
     tid=task['id']
+    assert any(t['id']==tid for t in client.get(f'/api/v1/coach/tasks?role_id=cpp&interview_id={iid}').json())
+    assert all('content' in resource for resource in task['resources'])
     assert task['status']=='pending' and task['evidence'][0]['message_id']
     assert not any(t['id']==tid for t in client.get('/api/v1/coach/tasks?role_id=web').json())
     assert client.post(f'/api/v1/coach/tasks/{tid}/turn',json={'text':'答案','mode':'retest','interviewer_id':'alex'}).status_code==409
@@ -42,7 +44,10 @@ def test_mentor_evidence_retest_and_cleanup(client, monkeypatch):
     assert again.json()['id']==tid
     cleared=client.post('/api/v1/settings/data/clear',json={'interview_ids':[iid],'confirm':'确认清理'})
     assert cleared.status_code==200,cleared.text
-    assert client.get('/api/v1/coach/tasks/'+tid).status_code==404
+    remaining=client.get('/api/v1/coach/tasks/'+tid)
+    assert remaining.status_code==200
+    assert all(e['kind']!='gap' for e in remaining.json()['evidence'])
+    assert any(e['kind']=='retest' for e in remaining.json()['evidence'])
 
 
 def test_empty_start_and_model_failure_preserves_answer(client,monkeypatch):
@@ -102,6 +107,7 @@ def test_synthetic_threadpool_and_web_isolation(client,monkeypatch):
         assert client.post('/api/v1/settings/data/clear',json={'interview_ids':[iid,later['id']],'confirm':'确认清理'}).status_code==200
         from app.models import Question
         with Session.begin() as db:
+            db.delete(db.get(TrainingTask,tid)); db.flush()
             db.delete(db.get(Question,qid))
         monkeypatch.setattr(llm,'generate',fake)
 

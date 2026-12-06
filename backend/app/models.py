@@ -112,6 +112,28 @@ class CoachMessage(Base):
     __tablename__ = 'coach_messages'
     id: Mapped[str] = mapped_column(String, primary_key=True)
     task_id: Mapped[str] = mapped_column(ForeignKey('training_tasks.id', ondelete='CASCADE'))
+    mentor_id: Mapped[str | None] = mapped_column(String, nullable=True)
     speaker: Mapped[str] = mapped_column(String)
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+class MentorConversation(Base):
+    __tablename__ = 'mentor_conversations'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    interviewer_id: Mapped[str] = mapped_column(String)
+    role_id: Mapped[str] = mapped_column(ForeignKey('roles.id'))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+class MentorMessage(Base):
+    __tablename__ = 'mentor_messages'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey('mentor_conversations.id', ondelete='CASCADE'))
+    speaker: Mapped[str] = mapped_column(String)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
+
+class LearningGoal(Base):
+    __tablename__ = 'learning_goals'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    role_id: Mapped[str] = mapped_column(ForeignKey('roles.id'))
+    direction: Mapped[str] = mapped_column(Text, default='')

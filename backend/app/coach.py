@@ -4,7 +4,7 @@ import uuid
 from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from app import knowledge, llm
 from app.database import Session
 from app.models import TrainingTask, TrainingEvidence, CoachMessage, InterviewerProfile, Question
@@ -36,9 +36,9 @@ def task_view(db, task):
     evidence=list(db.scalars(select(TrainingEvidence).where(TrainingEvidence.task_id==task.id).order_by(TrainingEvidence.created_at,TrainingEvidence.id)))
     resources=knowledge.search(task.role_id, q.get('points','')+' '+q.get('content',''), 3, q.get('knowledge_ids',[]))
     return {'id':task.id,'role_id':task.role_id,'knowledge_id':task.question_id,'topic':q.get('points') or q.get('title') or q.get('content'), 'status':task.status,
-            'ability_status':('尚未考察' if not evidence else {'pending':'需要练习','practicing':'正在提升','retest':'正在提升','passed':'已有掌握证据'}[task.status]),
+            'ability_status':('尚未考察' if not evidence else {'pending':'需要练习','practicing':'正在提升','retest':'正在提升','passed':'本次复测通过'}[task.status]),
             'evidence':[{'kind':e.kind,'interview_id':e.interview_id,'message_id':e.message_id,'text':e.text,'result':e.result} for e in evidence],
-            'resources':[{'id':r['id'],'title':r['title'],'source':r['source']} for r in resources]}
+            'resources':[{'id':r['id'],'title':r['title'],'source':r['source'],'content':r['content']} for r in resources]}
 
 def get_task(db, tid):
     task=db.get(TrainingTask,tid)
@@ -46,9 +46,21 @@ def get_task(db, tid):
     return task
 
 @router.get('/tasks')
-def tasks(role_id: Literal['cpp','web']):
+def tasks(role_id: Literal['cpp','web'], interview_id: str | None = None):
     with Session() as db:
-        return [task_view(db,t) for t in db.scalars(select(TrainingTask).where(TrainingTask.role_id==role_id).order_by(TrainingTask.created_at.desc()))]
+        query=select(TrainingTask).where(TrainingTask.role_id==role_id)
+        if interview_id:
+            query=query.where(TrainingTask.id.in_(select(TrainingEvidence.task_id).where(TrainingEvidence.interview_id==interview_id,TrainingEvidence.kind=='gap')))
+        return [task_view(db,t) for t in db.scalars(query.order_by(TrainingTask.created_at.desc()))]
+
+@router.delete('/tasks/{tid}/gap/{message_id}')
+def unlink_gap(tid: str, message_id: str):
+    with Session.begin() as db:
+        task=get_task(db,tid)
+        evidence=db.scalar(select(TrainingEvidence).where(TrainingEvidence.task_id==tid,TrainingEvidence.message_id==message_id,TrainingEvidence.kind=='gap'))
+        if not evidence: raise HTTPException(404,'关联证据不存在')
+        db.delete(evidence); db.flush()
+        return task_view(db,task)
 
 @router.get('/topics')
 def topics(role_id: Literal['cpp','web']):
@@ -72,10 +84,12 @@ def start_task(body: StartTask):
         return task_view(db,task)
 
 @router.get('/tasks/{tid}')
-def task(tid: str):
+def task(tid: str, mentor_id: str | None = None):
     with Session() as db:
         item=get_task(db,tid); result=task_view(db,item)
-        result['messages']=[{'speaker':m.speaker,'text':m.text} for m in db.scalars(select(CoachMessage).where(CoachMessage.task_id==tid).order_by(CoachMessage.created_at,CoachMessage.id))]
+        query=select(CoachMessage).where(CoachMessage.task_id==tid)
+        if mentor_id is not None: query=query.where(or_(CoachMessage.mentor_id==mentor_id,CoachMessage.mentor_id.is_(None)))
+        result['messages']=[{'speaker':m.speaker,'text':m.text,'mentor_id':m.mentor_id} for m in db.scalars(query.order_by(CoachMessage.created_at,CoachMessage.id))]
         return result
 
 class Turn(BaseModel):
@@ -109,10 +123,10 @@ def turn(tid: str, body: Turn):
         task=get_task(db,tid)
         mentor=mentor_context(db,task,body.interviewer_id)
         if body.mode=='retest' and task.status != 'retest': raise HTTPException(409,'请先开始独立复测')
-        db.add(CoachMessage(id=uid(),task_id=tid,speaker='student',text=body.text))
+        db.add(CoachMessage(id=uid(),task_id=tid,mentor_id=body.interviewer_id,speaker='student',text=body.text))
         db.flush()
         q=json.loads(task.question_snapshot)
-        history=list(db.scalars(select(CoachMessage).where(CoachMessage.task_id==tid).order_by(CoachMessage.created_at.desc(),CoachMessage.id.desc()).limit(8)))
+        history=list(db.scalars(select(CoachMessage).where(CoachMessage.task_id==tid,CoachMessage.mentor_id==body.interviewer_id).order_by(CoachMessage.created_at.desc(),CoachMessage.id.desc()).limit(8)))
         ev=list(db.scalars(select(TrainingEvidence).where(TrainingEvidence.task_id==tid,TrainingEvidence.kind=='gap').order_by(TrainingEvidence.created_at.desc()).limit(2)))
         docs=knowledge.search(task.role_id,q.get('points','')+' '+q.get('content',''),2,q.get('knowledge_ids',[]))
         payload={'mode':body.mode,'mentor':mentor,'role_id':task.role_id,'topic':q.get('points'),'goal':q.get('content'),'criteria':q.get('evaluation'),'reference':q.get('reference'),'previous_evidence':[{'answer':e.text,'gaps':e.result} for e in ev], 'knowledge':[{'id':d['id'],'title':d['title'],'content':d['content']} for d in docs], 'conversation':[{'speaker':m.speaker,'text':m.text} for m in reversed(history)]}
@@ -122,7 +136,7 @@ def turn(tid: str, body: Turn):
         raise HTTPException(503, f'教练暂不可用，回答已保存：{exc}') from exc
     with Session.begin() as db:
         task=get_task(db,tid)
-        db.add(CoachMessage(id=uid(),task_id=tid,speaker='assistant',text=reply.reply))
+        db.add(CoachMessage(id=uid(),task_id=tid,mentor_id=body.interviewer_id,speaker='assistant',text=reply.reply))
         if body.mode=='retest':
             db.add(TrainingEvidence(id=uid(),task_id=tid,kind='retest',text=body.text,result=json.dumps({'passed':reply.passed,'feedback':reply.reply},ensure_ascii=False)))
             task.status='passed' if reply.passed else 'practicing'
@@ -147,5 +161,5 @@ def begin_retest(tid: str, body: MentorChoice):
         task=get_task(db,tid)
         if task.status != 'practicing': raise HTTPException(409,'任务状态已变化')
         task.status='retest'
-        db.add(CoachMessage(id=uid(),task_id=tid,speaker='assistant',text=reply.reply))
+        db.add(CoachMessage(id=uid(),task_id=tid,mentor_id=body.interviewer_id,speaker='assistant',text=reply.reply))
         return {'reply':reply.reply,'task':task_view(db,task)}

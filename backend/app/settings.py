@@ -218,5 +218,8 @@ def clear_data(request:Request,body:DataSelection):
         for tid in affected:
             if not db.scalar(select(TrainingEvidence.id).where(TrainingEvidence.task_id==tid,TrainingEvidence.kind=='gap').limit(1)):
                 task=db.get(TrainingTask,tid)
-                if task: db.delete(task)
+                independent=db.scalar(select(TrainingEvidence.id).where(TrainingEvidence.task_id==tid,TrainingEvidence.kind.in_(['practice','retest'])).limit(1))
+                from app.models import CoachMessage
+                dialogue=db.scalar(select(CoachMessage.id).where(CoachMessage.task_id==tid).limit(1))
+                if task and not independent and not dialogue: db.delete(task)
     return {'deleted':len(data['interviews']),'backup':backup_result['name']}

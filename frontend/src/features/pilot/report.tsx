@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearch } from '@tanstack/react-router'
+import { useSearch } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Main } from '@/components/layout/main'
@@ -25,6 +25,26 @@ export function Report() {
   const [busy, setBusy] = useState(false)
   const [history, setHistory] = useState<History[]>([])
   const [revision, setRevision] = useState(0)
+  const [training, setTraining] = useState<
+    { id: string; topic: string; role_id: string }[]
+  >([])
+  useEffect(() => {
+    setTraining([])
+    if (!iid || !session?.role_id || result?.status !== 'ready') return
+    let live = true
+    request<{ id: string; topic: string; role_id: string }[]>(
+      `/coach/tasks?role_id=${encodeURIComponent(session.role_id)}&interview_id=${encodeURIComponent(iid)}`
+    )
+      .then((items) => {
+        if (live) setTraining(items)
+      })
+      .catch(() => {
+        if (live) setTraining([])
+      })
+    return () => {
+      live = false
+    }
+  }, [iid, session?.role_id, result?.status])
   useEffect(() => {
     let live = true
     setResult(null)
@@ -100,9 +120,23 @@ export function Report() {
       <Main>
         <PageTitle>Reports</PageTitle>
         {data && (
-          <Button asChild variant='outline' className='mt-3'>
-            <Link to='/mentor'>针对性练习</Link>
-          </Button>
+          <div className='mt-3 flex flex-wrap gap-2'>
+            {training.length ? (
+              training.map((t) => (
+                <Button key={t.id} asChild variant='outline'>
+                  <a
+                    href={`/mentor?role=${encodeURIComponent(t.role_id)}&task=${encodeURIComponent(t.id)}`}
+                  >
+                    针对性练习：{t.topic}
+                  </a>
+                </Button>
+              ))
+            ) : (
+              <span className='text-sm text-muted-foreground'>
+                暂无可关联的训练任务
+              </span>
+            )}
+          </div>
         )}
         {!iid && (
           <div className='mt-4'>
